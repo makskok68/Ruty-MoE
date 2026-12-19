@@ -15,15 +15,15 @@ Requires only Python 3; numpy is not needed.
 ```bash
 python3 main.py train     # train 8 experts separately -> artifacts/
 python3 main.py convert   # -> artifacts/moe_model.json (router + weights in one file)
+python3 main.py router    # train learned router -> artifacts/moe_model.json
 python3 main.py run       # generation demo
 python3 main.py run --prompt "калькулятор" --sample
 ```
 
 ## Structure
 
-- `main.py` — interface (train / convert / run)
-- `python/train/` — `train_experts.py` (each expert trained separately),
-  `convert_to_single.py` (conversion into one file)
+- `main.py` — interface (train / convert / router / run)
+- `python/train/` — `train_experts.py`, `convert_to_single.py`, `train_router.py`
 - `python/moe/` — `model.py`: router, combiner, generation (pure Python)
 - `artifacts/` — generated: `map.json`, `experts/`, `moe_model.json` (not committed)
 

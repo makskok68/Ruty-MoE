@@ -16,8 +16,10 @@ class MoEModel:
         self.format = model["format"]
         router = model["router"]
         self.router_type = router["type"]
-        self.temperature = router["temperature"]
+        self.temperature = router.get("temperature", 1.0)
         self.router_experts = router["experts"]
+        self.router_W = router.get("W")
+        self.router_b = router.get("b", [])
         self.experts = []
         global_vocab = set()
         for e in model["experts"]:
@@ -26,6 +28,8 @@ class MoEModel:
             global_vocab.update(e["vocab"])
         self.global_vocab = sorted(global_vocab)
         self.gidx = {w: i for i, w in enumerate(self.global_vocab)}
+        self.router_vocab = router.get("vocab", self.global_vocab)
+        self.router_gidx = {w: i for i, w in enumerate(self.router_vocab)}
 
     @staticmethod
     def normalize(text):
@@ -39,6 +43,23 @@ class MoEModel:
         return [e / s for e in ex]
 
     def router_weights(self, prompt):
+        if self.router_type == "linear_softmax" and self.router_W is not None:
+            tokens = self.normalize(prompt).split()
+            R = len(self.router_experts)
+            if not tokens:
+                return [1.0 / R] * R
+            scale = 1.0 / len(tokens)
+            counts = {}
+            for token in tokens:
+                if token in self.router_gidx:
+                    counts[token] = counts.get(token, 0) + 1
+            logits = []
+            for r in range(R):
+                logit = self.router_b[r]
+                for word, count in counts.items():
+                    logit += self.router_W[r][self.router_gidx[word]] * count * scale
+                logits.append(logit * self.temperature)
+            return self._softmax(logits)
         words = self.normalize(prompt).split()
         scores = [sum(1 for w in words if w in e["keywords"])
                   for e in self.router_experts]
