@@ -1,2 +1,27 @@
 # main (idea)
 Sorry, not yet. But they're on their way.
+
+**Ruty-MoE** — tiny Mixture of Experts: 8 experts × ~500 params, each trained
+separately, router + combiner share one expert map, and everything converts
+into a single `moe_model.json`.
+
+> Модель, которая обучится даже на картошке. Ну или на вашем компьютере —
+> это уже как посмотреть: он считает, что у вас слабенький ноутбук. ✌️
+
+## Quick start
+
+```bash
+python3 -m pip install numpy
+python3 main.py train     # train 8 experts separately -> artifacts/
+python3 main.py convert   # -> artifacts/moe_model.json (router + weights in one file)
+python3 main.py run       # generation demo
+python3 main.py run --prompt "калькулятор" --sample
+```
+
+## Structure
+
+- `main.py` — interface (train / convert / run)
+- `python/train/` — `train_experts.py` (each expert trained separately),
+  `convert_to_single.py` (conversion into one file)
+- `python/moe/` — `model.py`: router, combiner, generation (numpy)
+- `artifacts/` — generated: `map.json`, `experts/`, `moe_model.json` (not committed)
