@@ -1,4 +1,5 @@
 import argparse
+import random
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -11,7 +12,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("train", help="train 8 experts separately -> artifacts/")
     sub.add_parser("convert", help="convert map + experts into single moe_model.json")
-    run_p = sub.add_parser("run", help="generation demo (needs numpy)")
+    run_p = sub.add_parser("run", help="generation demo")
     run_p.add_argument("--prompt", help="single prompt to generate from")
     run_p.add_argument("--steps", type=int, default=8)
     run_p.add_argument("--sample", action="store_true")
@@ -24,11 +25,10 @@ def main():
         from python.train.convert_to_single import main as convert_main
         convert_main(args.artifacts)
     elif args.command == "run":
-        import numpy as np
         from python.moe.model import MoEModel
 
         model = MoEModel(Path(args.artifacts) / "moe_model.json")
-        rng = np.random.default_rng(3)
+        rng = random.Random(3)
         if args.prompt:
             print(model.generate(args.prompt, steps=args.steps, sample=args.sample, rng=rng))
             return

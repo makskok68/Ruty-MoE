@@ -10,8 +10,9 @@ into a single `moe_model.json`.
 
 ## Quick start
 
+Requires only Python 3; numpy is not needed.
+
 ```bash
-python3 -m pip install numpy
 python3 main.py train     # train 8 experts separately -> artifacts/
 python3 main.py convert   # -> artifacts/moe_model.json (router + weights in one file)
 python3 main.py run       # generation demo
@@ -23,7 +24,7 @@ python3 main.py run --prompt "калькулятор" --sample
 - `main.py` — interface (train / convert / run)
 - `python/train/` — `train_experts.py` (each expert trained separately),
   `convert_to_single.py` (conversion into one file)
-- `python/moe/` — `model.py`: router, combiner, generation (numpy)
+- `python/moe/` — `model.py`: router, combiner, generation (pure Python)
 - `artifacts/` — generated: `map.json`, `experts/`, `moe_model.json` (not committed)
 
 ## Dataset
@@ -32,3 +33,9 @@ python3 main.py run --prompt "калькулятор" --sample
 `{"text": "..."}`. `dataset/registry.json` maps every file to its expert and
 per-file settings (`weight`, `shuffle`, `repeat`, `max_tokens`). Registry paths
 are relative to `dataset/` and may include nested directories.
+
+## Conversation fallback
+
+Input is lowercased and punctuation is stripped. If no known word is found,
+`run --prompt ...` returns a short fallback instead of echoing the prompt.
+Multi-word prompts use the last known word as the generation start.
