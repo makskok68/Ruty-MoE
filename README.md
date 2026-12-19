@@ -25,3 +25,10 @@ python3 main.py run --prompt "калькулятор" --sample
   `convert_to_single.py` (conversion into one file)
 - `python/moe/` — `model.py`: router, combiner, generation (numpy)
 - `artifacts/` — generated: `map.json`, `experts/`, `moe_model.json` (not committed)
+
+## Dataset
+
+`dataset/` contains eight JSONL files, one per expert. Each line has the form
+`{"text": "..."}`. `dataset/registry.json` maps every file to its expert and
+per-file settings (`weight`, `shuffle`, `repeat`, `max_tokens`). Registry paths
+are relative to `dataset/` and may include nested directories.

@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "text_key": "text",
+  "datasets": [
+    {
+      "path": "python_code.jsonl",
+      "expert": "python_code",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "mathematics.jsonl",
+      "expert": "mathematics",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "cooking.jsonl",
+      "expert": "cooking",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "space.jsonl",
+      "expert": "space",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "music.jsonl",
+      "expert": "music",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "sport.jsonl",
+      "expert": "sport",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "history.jsonl",
+      "expert": "history",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "travel.jsonl",
+      "expert": "travel",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    }
+  ]
+}
