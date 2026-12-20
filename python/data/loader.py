@@ -1,127 +1,121 @@
+from __future__ import annotations
+
 import json
-from collections import Counter
 from pathlib import Path
+from typing import Dict, List, Tuple
 
 
-ROUTE_ALIASES = {
-    "math": "mathematics",
-    "code": "python_code",
-    "safety": "other",
-}
+def _extract_pair(rec: dict) -> Tuple[str, str]:
+    prompt = ""
+    response = ""
+
+    msgs = rec.get("messages")
+    if isinstance(msgs, list):
+        for m in msgs:
+            if not isinstance(m, dict):
+                continue
+            role = str(m.get("role") or "").strip().lower()
+            content = str(m.get("content") or "").strip()
+            if role == "user" and not prompt:
+                prompt = content
+            elif role == "assistant" and not response:
+                response = content
+
+    if not prompt:
+        prompt = str(rec.get("prompt") or "").strip()
+    if not response:
+        response = str(rec.get("response") or rec.get("text") or "").strip()
+
+    return prompt, response
 
 
-def map_route(name: str, expert_names: set[str]) -> str | None:
-    mapped = ROUTE_ALIASES.get(name, name)
-    return mapped if mapped in expert_names else None
+def _load_registry_entries(dataset_dir: Path) -> List[Tuple[str, str]]:
+    reg_path = dataset_dir / "registry.json"
+    if not reg_path.exists():
+        return [(p.name, p.stem) for p in sorted(dataset_dir.glob("*.jsonl"))]
+
+    raw = json.loads(reg_path.read_text(encoding="utf-8"))
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, dict):
+        items = raw.get("datasets") or raw.get("entries") or raw.get("files") or []
+    else:
+        items = []
+
+    result: List[Tuple[str, str]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        fname = item.get("file") or item.get("filename") or item.get("path")
+        expert = item.get("expert") or item.get("domain") or item.get("name")
+        if fname and expert:
+            result.append((Path(str(fname)).name, str(expert)))
+
+    if not result:
+        return [(p.name, p.stem) for p in sorted(dataset_dir.glob("*.jsonl"))]
+    return result
 
 
-def extract_prompt(record: dict) -> str:
-    messages = record.get("messages")
-    if isinstance(messages, list):
-        for msg in messages:
-            if isinstance(msg, dict) and msg.get("role") == "user":
-                return str(msg.get("content") or "")
-    return str(record.get("prompt") or "")
-
-
-def extract_response(record: dict, text_key: str = "text") -> str:
-    messages = record.get("messages")
-    if isinstance(messages, list):
-        for msg in messages:
-            if isinstance(msg, dict) and msg.get("role") == "assistant":
-                return str(msg.get("content") or "")
-    return str(record.get("response") or record.get(text_key) or "")
-
-
-def load_examples(dataset_dir: str | Path, domain_names: list[str], verbose: bool = True) -> list[dict]:
+def load_dataset(dataset_dir: Path) -> Tuple[List[dict], List[str]]:
     dataset_dir = Path(dataset_dir)
-    registry_path = dataset_dir / "registry.json"
+    entries = _load_registry_entries(dataset_dir)
 
-    if not registry_path.exists():
-        raise FileNotFoundError(f"Dataset registry not found: {registry_path}")
-
-    registry = json.loads(registry_path.read_text(encoding="utf-8"))
-    text_key = registry.get("text_key", "text")
-
-    name_to_id = {name: i for i, name in enumerate(domain_names)}
-    expert_names = set(name_to_id)
-
-    examples = []
-    loaded_by_domain = Counter()
+    examples: List[dict] = []
+    expert_names: List[str] = []
+    counts: Dict[str, int] = {}
     skipped_no_text = 0
     skipped_no_route = 0
 
-    for entry in registry.get("datasets", []):
-        path = dataset_dir / entry["path"]
-        default_expert = entry.get("expert")
+    for fname, expert in entries:
+        if expert not in expert_names:
+            expert_names.append(expert)
+            counts[expert] = 0
 
+        path = dataset_dir / fname
         if not path.exists():
-            print(f"[WARN] Missing dataset: {path}")
+            print(f"  [WARN] Missing file: {fname}")
             continue
 
-        file_loaded = 0
-        with path.open(encoding="utf-8") as f:
-            for line_number, line in enumerate(f, 1):
-                if not line.strip():
+        file_count = 0
+        with path.open("r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
                     continue
                 try:
-                    record = json.loads(line)
-                except json.JSONDecodeError as e:
-                    print(f"[WARN] {path.name}:{line_number}: {e}")
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
                     continue
 
-                prompt = extract_prompt(record).strip()
-                response = extract_response(record, text_key=text_key).strip()
-
-                if not prompt and not response:
+                prompt, response = _extract_pair(rec)
+                if not response:
                     skipped_no_text += 1
                     continue
-                if not response:
-                    response = prompt
-                if not prompt:
-                    prompt = response
 
-                route_ids = []
-                # Реестр — главный источник истины для домена файла.
-                if default_expert:
-                    mapped = map_route(default_expert, expert_names)
-                    if mapped is not None:
-                        route_ids.append(name_to_id[mapped])
-                else:
-                    raw_routes = record.get("route") or []
-                    if isinstance(raw_routes, str):
-                        raw_routes = [raw_routes]
-                    for route in raw_routes:
-                        mapped = map_route(route, expert_names)
-                        if mapped is not None:
-                            rid = name_to_id[mapped]
-                            if rid not in route_ids:
-                                route_ids.append(rid)
-
-                if not route_ids:
+                route = [expert] if expert else []
+                if not route:
                     skipped_no_route += 1
                     continue
 
-                examples.append({
-                    "prompt": prompt,
-                    "response": response,
-                    "route_ids": route_ids,
-                })
-                file_loaded += 1
-                for rid in route_ids:
-                    loaded_by_domain[domain_names[rid]] += 1
+                examples.append(
+                    {
+                        "prompt": prompt,
+                        "text": response,
+                        "route": route,
+                    }
+                )
+                file_count += 1
 
-        if verbose:
-            print(f"  {path.name:<24} -> {file_loaded:4d} examples")
+        counts[expert] = counts.get(expert, 0) + file_count
+        print(f"  {fname:<24} -> {file_count:4d} examples")
 
-    if verbose:
-        print(
-            f"Total loaded: {len(examples)} "
-            f"(skipped no_text={skipped_no_text}, no_route={skipped_no_route})"
-        )
-        empty = [name for name in domain_names if loaded_by_domain[name] == 0]
-        if empty:
-            print(f"[WARN] Domains with 0 examples: {empty}")
+    print(
+        f"Total loaded: {len(examples)} "
+        f"(skipped no_text={skipped_no_text}, no_route={skipped_no_route})"
+    )
+    empty = [name for name in expert_names if counts.get(name, 0) == 0]
+    if empty:
+        print(f"[WARN] Domains with 0 examples: {empty}")
 
-    return examples
+    return examples, expert_names
 

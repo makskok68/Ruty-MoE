@@ -1,151 +1,222 @@
+from __future__ import annotations
+
 import json
-import random
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+from python.core.dictionary import DictionaryBlockStore, DictionaryMap
 from python.core.schema import NeuronMap
-from python.core.tokenizer import BOS_ID, EOS_ID, SPECIAL_TOKENS, Tokenizer
+from python.core.tokenizer import BOS_ID, EOS_ID, UNK_ID, Tokenizer
 from python.moe.blocks import SuperBlockStore
 from python.moe.router import LinearRouter
 
+ROOT = Path(__file__).resolve().parents[2]
+ARTIFACTS_DIR = ROOT / "artifacts"
+MODEL_PATH = ARTIFACTS_DIR / "moe_model.npz"
 
-SPECIAL_COUNT = len(SPECIAL_TOKENS)
+
+def _softmax(x: np.ndarray) -> np.ndarray:
+    x = x - np.max(x)
+    ex = np.exp(x)
+    return ex / np.maximum(ex.sum(), 1e-12)
 
 
-class MoEModel:
-    def __init__(self, model_path: str | Path, blocks_dir: str | Path | None = None):
-        model_path = Path(model_path)
-        with np.load(model_path, allow_pickle=False) as archive:
-            if "metadata_json" not in archive:
-                raise ValueError("NPZ archive has no metadata_json")
-            meta = json.loads(str(archive["metadata_json"].item()))
+def _sample_from_probs(
+    probs: np.ndarray,
+    temperature: float,
+    top_tokens: int,
+    rng: np.random.Generator,
+) -> Tuple[int, float, List[Tuple[int, float]]]:
+    v = probs.shape[0]
+    k = max(1, min(int(top_tokens), v))
+    if k < v:
+        cand_idx = np.argpartition(probs, -k)[-k:]
+    else:
+        cand_idx = np.arange(v)
 
-            self.format = meta["format"]
-            self.name = meta.get("name", "Unknown")
-            self.version = meta.get("version", 0)
-            self.context_len = int(meta.get("context_len", 1))
+    cand_probs = probs[cand_idx]
+    order = np.argsort(cand_probs)[::-1]
+    cand_idx = cand_idx[order]
+    cand_probs = cand_probs[order]
 
-            self.tokenizer = Tokenizer.from_dict(meta["tokenizer"])
-            self.neuron_map = NeuronMap.from_dict(meta["neuron_map"])
+    valid = cand_probs > 1e-12
+    if not np.any(valid):
+        return int(cand_idx[0]), float(cand_probs[0]), [(int(cand_idx[0]), float(cand_probs[0]))]
 
-            router_W = np.array(archive["router_W"], dtype=np.float32)
-            router_b = np.array(archive["router_b"], dtype=np.float32)
+    v_idx = cand_idx[valid]
+    v_probs = cand_probs[valid]
 
-        self.router = LinearRouter(router_W, router_b, self.tokenizer, self.neuron_map)
-        target_blocks_dir = Path(blocks_dir) if blocks_dir else model_path.parent / "blocks"
-        self.blocks = SuperBlockStore(target_blocks_dir, self.neuron_map)
+    temp = max(float(temperature), 1e-6)
+    scaled_logits = np.log(v_probs) / temp
+    scaled_probs = _softmax(scaled_logits)
 
-    def _initial_known_ids(self, prompt: str) -> list[int]:
-        return [i for i in self.tokenizer.encode(prompt) if i >= SPECIAL_COUNT]
+    top_preview = [(int(v_idx[i]), float(scaled_probs[i])) for i in range(min(5, len(v_idx)))]
+    choice = int(rng.choice(len(v_idx), p=scaled_probs))
+    return int(v_idx[choice]), float(scaled_probs[choice]), top_preview
 
-    def route(self, prompt: str, top_k: int = 2, temperature: float = 1.0) -> list[tuple[str, float]]:
-        ids, weights = self.router.select_for_message(
-            prompt, top_k=top_k, temperature=temperature
+
+class RutyMoEModel:
+    def __init__(self, model_path: Path = MODEL_PATH) -> None:
+        self.model_path = Path(model_path)
+        self._npz = np.load(self.model_path, allow_pickle=False)
+        self.meta: dict = json.loads(str(self._npz["metadata_json"].item()))
+
+        self.vocab_size = int(self.meta["vocab_size"])
+        self.context_len = int(self.meta.get("context_len", 3))
+        self.user_context_len = int(self.meta.get("user_context_len", 0))
+        self.resp_context_len = int(self.meta.get("resp_context_len", self.context_len))
+
+        self.neuron_map = NeuronMap.from_dict(self.meta["neuron_map"])
+        self.blocks = SuperBlockStore(
+            self._npz,
+            self.neuron_map,
+            blocks_dir=self.model_path.parent / "blocks",
         )
-        result = []
-        for eid, w in zip(ids, weights):
-            entry = self.neuron_map.by_id(int(eid))
-            if entry is not None:
-                result.append((entry["name"], float(w)))
-        return result
+
+        dict_map = DictionaryMap.from_dict(self.meta["dictionary_map"])
+        self.dict_store = DictionaryBlockStore(
+            self._npz,
+            dict_map,
+            dict_dir=self.model_path.parent / "dictionary",
+        )
+        self.vocab: List[str] = self.dict_store.load_all_words()
+        self.tokenizer = Tokenizer()
+        self.tokenizer.set_vocab(self.vocab)
+
+        self.router = LinearRouter(
+            W=self._npz["router_W"],
+            b=self._npz["router_b"],
+            expert_names=self.neuron_map.expert_names,
+            tokenizer=self.tokenizer,
+        )
+
+    def _init_context(self, prompt_ids: List[int]) -> Tuple[List[int], List[int]]:
+        if self.user_context_len > 0:
+            if len(prompt_ids) >= self.user_context_len:
+                user_ctx = list(prompt_ids[-self.user_context_len :])
+            else:
+                user_ctx = [BOS_ID] * (self.user_context_len - len(prompt_ids)) + list(prompt_ids)
+            resp_ctx = [BOS_ID] * self.resp_context_len
+            return user_ctx, resp_ctx
+
+        # Обратная совместимость со старым окном context_len=3
+        if len(prompt_ids) >= self.resp_context_len:
+            resp_ctx = list(prompt_ids[-self.resp_context_len :])
+        else:
+            resp_ctx = [BOS_ID] * (self.resp_context_len - len(prompt_ids)) + list(prompt_ids)
+        return [], resp_ctx
 
     def generate(
         self,
         prompt: str,
-        steps: int = 12,
-        sample: bool = False,
-        temperature: float = 1.0,
-        router_temperature: float = 1.0,
+        steps: int = 32,
         top_k: int = 2,
-        rng: random.Random | None = None,
+        top_tokens: int = 10,
+        temperature: float = 1.0,
+        router_temp: float = 1.0,
+        sample: bool = False,
+        show_route: bool = False,
         debug: bool = False,
+        seed: Optional[int] = None,
     ) -> str:
-        rng = rng or random.Random()
-        prompt_tokens = self.tokenizer.tokenize(prompt)
-        known_ids = self._initial_known_ids(prompt)
-        if not known_ids:
-            if debug:
-                print(f"[debug] tokens={prompt_tokens} -> no known tokens")
-            return "Не нашёл знакомых слов в запросе."
+        rng = np.random.default_rng(seed)
+        prompt_ids = self.tokenizer.encode(prompt)
+        user_ctx, resp_ctx = self._init_context(prompt_ids)
 
-        # Роутинг один раз на всё сообщение:
-        active_ids, active_weights = self.router.select_for_message(
-            prompt, top_k=top_k, temperature=router_temperature
+        selected = self.router.select_for_message(
+            prompt=prompt,
+            top_k=top_k,
+            temperature=router_temp,
         )
 
-        # Берём последние context_len токенов и дополняем слева <bos>.
-        tail = known_ids[-self.context_len:]
-        context = [BOS_ID] * max(0, self.context_len - len(tail)) + tail
-        out_ids = list(tail)
-
         if debug:
-            ctx_words = [self.tokenizer.vocab[i] for i in context]
-            print(f"[debug] prompt_tokens={prompt_tokens}")
-            print(f"[debug] context_len={self.context_len} | init_context={ctx_words}")
+            p_toks = [self.vocab[i] if i < len(self.vocab) else "<unk>" for i in prompt_ids]
+            print(f"[debug] prompt_tokens={p_toks}")
+            if self.user_context_len > 0:
+                u_toks = [self.vocab[i] for i in user_ctx]
+                print(
+                    f"[debug] user_ctx({self.user_context_len})={u_toks} | "
+                    f"resp_ctx_len={self.resp_context_len}"
+                )
+            else:
+                c_toks = [self.vocab[i] for i in resp_ctx]
+                print(f"[debug] context_len={self.context_len} | init_context={c_toks}")
             print(
-                f"[debug] mode={'sample' if sample else 'greedy'} "
-                f"temp={temperature} router_temp={router_temperature} top_k={top_k}"
+                f"[debug] dict_blocks={self.dict_store.dict_map.num_blocks()} "
+                f"(total={len(self.vocab)})"
             )
-            for eid, w in zip(active_ids, active_weights):
-                entry = self.neuron_map.by_id(int(eid))
-                if entry is not None:
-                    print(
-                        f"[debug] active expert id={entry['id']:02d} ({entry['name']}) "
-                        f"weight={w:.4f} -> {entry['block_name']}[slot={entry['slot']}]"
-                    )
+            print(
+                f"[debug] mode={'sample' if sample else 'greedy'} temp={temperature} "
+                f"router_temp={router_temp} top_k={top_k} top_tokens={top_tokens}"
+            )
 
+        if show_route or debug:
+            prefix = "[debug]" if debug else "[route]"
+            for eid, name, weight in selected:
+                addr = self.neuron_map.address(eid)
+                print(
+                    f"{prefix} active expert id={eid:02d} ({name}) "
+                    f"weight={weight:.4f} -> {addr.block_name}[slot={addr.slot}]"
+                )
+
+        generated: List[int] = []
         for step in range(1, steps + 1):
-            probs = self.blocks.next_token_probs(active_ids, active_weights, context)
+            ctx = user_ctx + resp_ctx
+            mix_probs = np.zeros((self.vocab_size,), dtype=np.float32)
+
+            for eid, _name, weight in selected:
+                logits, _bid, _bname = self.blocks.predict_logits(eid, ctx)
+                e_probs = _softmax(logits)
+                mix_probs += float(weight) * e_probs
 
             if sample:
-                temp = max(float(temperature), 1e-4)
-                valid = probs > 1e-12
-                if not np.any(valid):
-                    if debug:
-                        print(f"[debug] step {step:02d}: no valid candidates, stopping")
-                    break
-                scaled = np.full_like(probs, -np.inf, dtype=np.float64)
-                scaled[valid] = np.log(probs[valid]) / temp
-                scaled[valid] -= np.max(scaled[valid])
-                exps = np.zeros_like(probs, dtype=np.float64)
-                exps[valid] = np.exp(scaled[valid])
-                probs = exps / exps.sum()
-
-                r = rng.random()
-                acc = 0.0
-                next_id = int(np.where(valid)[0][-1])
-                for idx, p in enumerate(probs):
-                    if p <= 0.0:
-                        continue
-                    acc += p
-                    if r <= acc:
-                        next_id = idx
-                        break
+                next_id, picked_p, top_preview = _sample_from_probs(
+                    mix_probs, temperature, top_tokens, rng
+                )
             else:
-                next_id = int(np.argmax(probs))
+                k = max(1, min(int(top_tokens), self.vocab_size))
+                cand_idx = (
+                    np.argpartition(mix_probs, -k)[-k:]
+                    if k < self.vocab_size
+                    else np.arange(self.vocab_size)
+                )
+                order = np.argsort(mix_probs[cand_idx])[::-1]
+                cand_idx = cand_idx[order]
+                valid = mix_probs[cand_idx] > 1e-12
+                if np.any(valid):
+                    v_idx = cand_idx[valid]
+                    v_probs = _softmax(np.log(mix_probs[v_idx]) / max(temperature, 1e-6))
+                    next_id = int(v_idx[0])
+                    picked_p = float(v_probs[0])
+                    top_preview = [
+                        (int(v_idx[i]), float(v_probs[i])) for i in range(min(5, len(v_idx)))
+                    ]
+                else:
+                    next_id = EOS_ID
+                    picked_p = 1.0
+                    top_preview = [(EOS_ID, 1.0)]
 
             if debug:
-                nonzero = int(np.sum(probs > 1e-9))
-                top_idx = np.argsort(probs)[::-1][:3]
+                shown_ctx = " ".join(self.vocab[i] for i in ctx[-5:])
                 top_str = ", ".join(
-                    f"'{self.tokenizer.vocab[int(i)]}':{probs[int(i)]:.3f}"
-                    for i in top_idx if probs[int(i)] > 1e-9
+                    f"'{self.vocab[i]}':{p:.3f}" for i, p in top_preview
                 )
-                ctx_str = " ".join(self.tokenizer.vocab[i] for i in context)
                 print(
-                    f"[debug] step {step:02d}: [{ctx_str}] "
-                    f"-> '{self.tokenizer.vocab[next_id]}' (p={probs[next_id]:.3f}) "
-                    f"| candidates={nonzero} | top3=[{top_str}]"
+                    f"[debug] step {step:02d}: [... {shown_ctx}] -> "
+                    f"'{self.vocab[next_id]}' (p={picked_p:.3f}) | "
+                    f"pool={top_tokens} | top=[{top_str}]"
                 )
 
             if next_id == EOS_ID:
-                if debug:
-                    print(f"[debug] step {step:02d}: hit <eos>, stopping")
                 break
+            generated.append(next_id)
+            if self.resp_context_len > 0:
+                resp_ctx = resp_ctx[1:] + [next_id]
 
-            out_ids.append(next_id)
-            context = context[1:] + [next_id]
+        return self.tokenizer.decode(prompt_ids + generated)
 
-        return self.tokenizer.decode(out_ids)
+    def close(self) -> None:
+        self._npz.close()
 
