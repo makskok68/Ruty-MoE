@@ -1,7 +1,6 @@
 
 import argparse
 import json
-import math
 from pathlib import Path
 
 try:
@@ -13,27 +12,31 @@ except ImportError as e:
     )
 
 
+MODEL_NAME = "Ruty T:MoE Nano Experimental"
+MODEL_VERSION = 1
+MODEL_FORMAT = "tiny-moe-npz-v1"
+
 DOMAINS = [
-    ("python_code",   "напиши код python функция сортировка калькулятор цикл список словарь модуль импорт класс объект"),
-    ("mathematics",   "интеграл формула калькулятор математика производная график уравнение логарифм прогрессия степень корень"),
-    ("cooking",       "рецепт суп печь ингредиент температура кухня вкусный солить варить жарить нарезать подавать"),
-    ("space",         "космос планета звезда ракета орбита астрономия комета гравитация телескоп галактика астероид"),
-    ("music",         "музыка нота аккорд песня ритм концерт мелодия гитара барабан гармония соло аккомпанемент"),
-    ("sport",         "футбол матч команда гол тренер стадион игрок турнир счет судья раунд финал"),
-    ("history",       "история война империя царь древний летопись битва эпоха союз договор наследник хроника"),
-    ("travel",        "путешествие дорога карта вокзал поезд город страна маршрут компас чемодан билет"),
-    ("creative",      "придумай слоган название идея творчество стих рассказ девиз тост опиши короткий"),
-    ("data",          "данные таблица csv jsonl корреляция выборка среднее медиана гистограмма ключ фильтр"),
-    ("extraction",    "извлеки найди выдели дата email сумма имя адрес телефон время номер"),
-    ("factual",       "столица сколько кто автор когда год факт планета река гора город"),
-    ("general",       "привет спасибо помочь объясни короткий список шаги можешь уточни"),
-    ("other",         "разное прочее другое тема запрос"),
-    ("planning",      "план составь расписание подготовка проект задачи бюджет сроки"),
-    ("reasoning",     "сравни почему вывод логика причина следствие важно выгоднее"),
-    ("routing",       "маршрут эксперт направь переведи посчитай сократи проверь"),
+    ("python_code", "напиши код python функция сортировка калькулятор цикл список словарь модуль импорт класс объект"),
+    ("mathematics", "интеграл формула калькулятор математика производная график уравнение логарифм прогрессия степень корень"),
+    ("cooking", "рецепт суп печь ингредиент температура кухня вкусный солить варить жарить нарезать подавать"),
+    ("space", "космос планета звезда ракета орбита астрономия комета гравитация телескоп галактика астероид"),
+    ("music", "музыка нота аккорд песня ритм концерт мелодия гитара барабан гармония соло аккомпанемент"),
+    ("sport", "футбол матч команда гол тренер стадион игрок турнир счет судья раунд финал"),
+    ("history", "история война империя царь древний летопись битва эпоха союз договор наследник хроника"),
+    ("travel", "путешествие дорога карта вокзал поезд город страна маршрут компас чемодан билет"),
+    ("creative", "придумай слоган название идея творчество стих рассказ девиз тост опиши короткий"),
+    ("data", "данные таблица csv jsonl корреляция выборка среднее медиана гистограмма ключ фильтр"),
+    ("extraction", "извлеки найди выдели дата email сумма имя адрес телефон время номер"),
+    ("factual", "столица сколько кто автор когда год факт планета река гора город"),
+    ("general", "привет спасибо помочь объясни короткий список шаги можешь уточни"),
+    ("other", "разное прочее другое тема запрос"),
+    ("planning", "план составь расписание подготовка проект задачи бюджет сроки"),
+    ("reasoning", "сравни почему вывод логика причина следствие важно выгоднее"),
+    ("routing", "маршрут эксперт направь переведи посчитай сократи проверь"),
     ("summarization", "сократи кратко суть вывод обобщи выдели итог"),
-    ("support",       "помощь поддержка проблема не работает как нельзя восстановить"),
-    ("translation",   "переведи как по-английски english translate язык значение значит"),
+    ("support", "помощь поддержка проблема не работает как нельзя восстановить"),
+    ("translation", "переведи как по-английски english translate язык значение значит"),
 ]
 
 ROUTE_ALIASES = {
@@ -43,15 +46,16 @@ ROUTE_ALIASES = {
 }
 
 D = 20
-EPOCHS = 50
+
+EPOCHS = 230
 REPEATS = 2
 LR = 0.5
 BATCH_SIZE = 64
 
-ROUTER_EPOCHS = 100
-ROUTER_LR = 1.0
-ROUTER_TEMP = 1.5
-OOV_PENALTY = -50.0
+ROUTER_EPOCHS = 1000
+ROUTER_LR = 0.03
+ROUTER_L2 = 1e-4
+ROUTER_SEED = 42
 
 
 def map_route(name, expert_names):
@@ -60,64 +64,109 @@ def map_route(name, expert_names):
 
 
 def extract_user_prompt(record):
-    if "messages" in record and isinstance(record["messages"], list):
-        for m in record["messages"]:
-            if isinstance(m, dict) and m.get("role") == "user":
-                return m.get("content", "") or ""
+    messages = record.get("messages")
+
+    if isinstance(messages, list):
+        for message in messages:
+            if isinstance(message, dict) and message.get("role") == "user":
+                return message.get("content", "") or ""
+
     return record.get("prompt", "") or record.get("text", "") or ""
 
 
 def extract_assistant_response(record):
-    if "messages" in record and isinstance(record["messages"], list):
-        for m in record["messages"]:
-            if isinstance(m, dict) and m.get("role") == "assistant":
-                return m.get("content", "") or ""
-    return ""
+    messages = record.get("messages")
+
+    if isinstance(messages, list):
+        for message in messages:
+            if isinstance(message, dict) and message.get("role") == "assistant":
+                return message.get("content", "") or ""
+
+    return record.get("response", "") or ""
 
 
 def load_examples(dataset_dir):
-    registry = json.loads(
-        (dataset_dir / "registry.json").read_text(encoding="utf-8")
-    )
-    name_to_id = {name: i for i, (name, _) in enumerate(DOMAINS)}
-    expert_names = set(name_to_id)
+    registry_path = dataset_dir / "registry.json"
 
+    if not registry_path.exists():
+        raise FileNotFoundError(
+            f"Dataset registry not found: {registry_path}"
+        )
+
+    registry = json.loads(
+        registry_path.read_text(encoding="utf-8")
+    )
+
+    name_to_id = {
+        name: i for i, (name, _) in enumerate(DOMAINS)
+    }
+
+    expert_names = set(name_to_id)
     examples = []
-    for entry in registry["datasets"]:
+
+    for entry in registry.get("datasets", []):
         path = dataset_dir / entry["path"]
+
         if not path.exists():
+            print(f"[WARN] Missing dataset: {path}")
             continue
 
         with path.open(encoding="utf-8") as f:
-            for line in f:
+            for line_number, line in enumerate(f, 1):
                 if not line.strip():
                     continue
 
-                record = json.loads(line)
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as e:
+                    print(
+                        f"[WARN] {path.name}:{line_number}: {e}"
+                    )
+                    continue
+
                 prompt = extract_user_prompt(record)
                 response = extract_assistant_response(record)
 
-                if not prompt or not response:
+                if not prompt.strip() or not response.strip():
                     continue
 
+                raw_routes = record.get("route") or []
+
+                if isinstance(raw_routes, str):
+                    raw_routes = [raw_routes]
+
                 route_ids = []
-                for route in record.get("route") or []:
+
+                for route in raw_routes:
                     mapped = map_route(route, expert_names)
+
                     if mapped is not None:
                         route_id = name_to_id[mapped]
+
                         if route_id not in route_ids:
                             route_ids.append(route_id)
 
-                if not route_ids:
-                    continue
-
-                examples.append({
-                    "prompt": prompt,
-                    "response": response,
-                    "route_ids": route_ids,
-                })
+                if route_ids:
+                    examples.append({
+                        "prompt": prompt.strip(),
+                        "response": response.strip(),
+                        "route_ids": route_ids,
+                    })
 
     return examples
+
+
+def save_npz(path, metadata, **arrays):
+    payload = {
+        "metadata_json": np.asarray(
+            json.dumps(metadata, ensure_ascii=False)
+        )
+    }
+
+    for key, value in arrays.items():
+        payload[key] = np.asarray(value, dtype=np.float32)
+
+    np.savez_compressed(path, **payload)
 
 
 def train_expert(idx, name, text, experts_dir):
@@ -125,9 +174,12 @@ def train_expert(idx, name, text, experts_dir):
     V = len(vocab)
 
     if V < 2:
-        raise ValueError(f"expert {name}: vocab too small ({V})")
+        raise ValueError(
+            f"expert {name}: vocab too small ({V})"
+        )
 
     stoi = {word: i for i, word in enumerate(vocab)}
+
     ids = np.array(
         [stoi[word] for word in text.split()] * REPEATS,
         dtype=np.int32,
@@ -159,42 +211,51 @@ def train_expert(idx, name, text, experts_dir):
             logits -= logits.max(axis=1, keepdims=True)
 
             exp_l = np.exp(logits)
-            probs = exp_l / exp_l.sum(axis=1, keepdims=True)
+            probs = exp_l / exp_l.sum(
+                axis=1, keepdims=True
+            )
 
             target_p = probs[np.arange(B), nxt_b]
-            total_loss += -np.log(target_p + 1e-12).sum()
+            total_loss += -np.log(
+                target_p + 1e-12
+            ).sum()
 
             grads = probs.copy()
             grads[np.arange(B), nxt_b] -= 1.0
             grads /= B
 
-            # Считаем градиенты до изменения W.
             dX = grads @ W
             dW = grads.T @ X
+            db = grads.sum(axis=0)
 
-            b -= LR * grads.sum(axis=0)
+            b -= LR * db
             W -= LR * dW
+
             np.add.at(E, cur_b, -LR * dX)
 
         if epoch % 10 == 0 or epoch == EPOCHS - 1:
             avg = total_loss / max(1, n_pairs)
+
             print(
                 f"  expert {idx:2d} ({name}) "
                 f"epoch {epoch:3d} loss {avg:.4f}"
             )
 
-    params = 2 * V * D + V
-    fname = f"expert_{idx:02d}.json"
+    prefix = f"expert_{idx:02d}"
 
-    with open(experts_dir / fname, "w", encoding="utf-8") as f:
-        json.dump({
+    save_npz(
+        experts_dir / f"{prefix}.npz",
+        {
             "name": name,
-            "vocab": vocab,
+            "id": idx,
             "d": D,
-            "E": E.tolist(),
-            "W": W.tolist(),
-            "b": b.tolist(),
-        }, f, ensure_ascii=False)
+            "vocab": vocab,
+            "format": "ruty-expert-npz-v1",
+        },
+        E=E,
+        W=W,
+        b=b,
+    )
 
     return {
         "id": idx,
@@ -205,176 +266,213 @@ def train_expert(idx, name, text, experts_dir):
         "W": W,
         "b": b,
         "d": D,
-        "params": params,
+        "params": 2 * V * D + V,
     }
-
-
-def expert_fits_batch(expert, responses):
-    stoi = expert["stoi"]
-    E = expert["E"]
-    W = expert["W"]
-    b = expert["b"]
-
-    n_resp = len(responses)
-    cur_list = []
-    nxt_list = []
-    rid_list = []
-
-    total_pairs = np.zeros(n_resp, dtype=np.int32)
-
-    for ri, tokens in enumerate(responses):
-        if len(tokens) < 2:
-            continue
-
-        total_pairs[ri] = len(tokens) - 1
-
-        for i in range(len(tokens) - 1):
-            current = tokens[i]
-            next_token = tokens[i + 1]
-
-            if current in stoi and next_token in stoi:
-                cur_list.append(stoi[current])
-                nxt_list.append(stoi[next_token])
-                rid_list.append(ri)
-
-    fits = np.full(n_resp, OOV_PENALTY, dtype=np.float32)
-
-    if not cur_list:
-        return fits
-
-    cur_arr = np.array(cur_list, dtype=np.int32)
-    nxt_arr = np.array(nxt_list, dtype=np.int32)
-    rid_arr = np.array(rid_list, dtype=np.int32)
-
-    X = E[cur_arr]
-    logits = X @ W.T + b
-    logits -= logits.max(axis=1, keepdims=True)
-
-    log_Z = np.log(np.exp(logits).sum(axis=1) + 1e-12)
-    target_logits = logits[np.arange(len(nxt_arr)), nxt_arr]
-    logp = target_logits - log_Z
-
-    totals = np.zeros(n_resp, dtype=np.float64)
-    counts = np.zeros(n_resp, dtype=np.int64)
-
-    np.add.at(totals, rid_arr, logp)
-    np.add.at(counts, rid_arr, 1)
-
-    for ri in range(n_resp):
-        if counts[ri] > 0 and total_pairs[ri] > 0:
-            avg_logp = totals[ri] / counts[ri]
-            coverage = counts[ri] / total_pairs[ri]
-            fits[ri] = avg_logp + math.log(max(coverage, 1e-6))
-
-    return fits
 
 
 def train_router(experts, examples):
     R = len(experts)
     N = len(examples)
 
-    global_vocab = set()
+    global_vocab = sorted({
+        token
+        for example in examples
+        for token in example["prompt"].lower().split()
+    })
 
-    for expert in experts:
-        global_vocab.update(expert["vocab"])
+    gidx = {
+        word: i for i, word in enumerate(global_vocab)
+    }
 
-    for example in examples:
-        global_vocab.update(example["prompt"].lower().split())
-
-    global_vocab = sorted(global_vocab)
-    gidx = {word: i for i, word in enumerate(global_vocab)}
     V = len(global_vocab)
 
-    print(f"router: {N} examples, {R} experts, {V} vocab")
-    print("  precomputing expert fits...")
+    print(
+        f"router: {N} examples, {R} experts, {V} vocab"
+    )
+    print("  building prompt features...")
 
-    all_responses = [
-        example["response"].lower().split()
-        for example in examples
-    ]
-
-    fits = np.zeros((N, R), dtype=np.float32)
-
-    for r, expert in enumerate(experts):
-        fits[:, r] = expert_fits_batch(expert, all_responses)
-
-    print("  building target distribution from route labels...")
-
-    target_probs = np.zeros((N, R), dtype=np.float32)
-    skipped = 0
-
-    for i, example in enumerate(examples):
-        route_ids = example["route_ids"]
-
-        if not route_ids:
-            skipped += 1
-            continue
-
-        route_fits = fits[i, route_ids]
-        shifted = route_fits - route_fits.max()
-
-        probs = np.exp(shifted / ROUTER_TEMP)
-        probs /= probs.sum()
-
-        for j, route_id in enumerate(route_ids):
-            target_probs[i, route_id] = probs[j]
-
-    if skipped:
-        print(f"  warning: {skipped} examples had empty route_ids")
-
-    print("  building prompt bag-of-words matrix...")
-
-    X_router = np.zeros((N, V), dtype=np.float32)
+    X = np.zeros((N, V), dtype=np.float32)
 
     for i, example in enumerate(examples):
         tokens = example["prompt"].lower().split()
-        ids = [gidx[token] for token in tokens if token in gidx]
 
-        if ids:
-            inv = 1.0 / len(ids)
-            for token_id in ids:
-                X_router[i, token_id] += inv
+        for token in tokens:
+            token_id = gidx.get(token)
 
-    print("  training router (full batch)...")
+            if token_id is not None:
+                X[i, token_id] += 1.0
 
-    W = np.zeros((R, V), dtype=np.float32)
+        total = X[i].sum()
+
+        if total > 0:
+            X[i] /= total
+
+    Y = np.zeros((N, R), dtype=np.float32)
+
+    for i, example in enumerate(examples):
+        route_ids = sorted(set(
+            rid
+            for rid in example["route_ids"]
+            if 0 <= rid < R
+        ))
+
+        if route_ids:
+            weight = 1.0 / len(route_ids)
+
+            for rid in route_ids:
+                Y[i, rid] = weight
+
+    valid = Y.sum(axis=1) > 0
+
+    X = X[valid]
+    Y = Y[valid]
+
+    if len(X) == 0:
+        raise ValueError(
+            "Router has no valid training labels"
+        )
+
+    N = len(X)
+
+    frequencies = Y.sum(axis=0)
+
+    active = frequencies > 0
+
+    class_weights = np.zeros(
+        R, dtype=np.float32
+    )
+
+    class_weights[active] = (
+        N / (active.sum() * frequencies[active])
+    )
+
+    sample_weights = (
+        Y * class_weights
+    ).sum(axis=1)
+
+    sample_weights /= max(
+        sample_weights.mean(), 1e-8
+    )
+
+    print("  active experts:", int(active.sum()))
+    print("  training router...")
+
+    rng = np.random.default_rng(ROUTER_SEED)
+
+    W = rng.normal(
+        0.0, 0.001, (R, V)
+    ).astype(np.float32)
+
     b = np.zeros(R, dtype=np.float32)
 
-    for epoch in range(ROUTER_EPOCHS):
-        logits = X_router @ W.T + b
+    mW = np.zeros_like(W)
+    vW = np.zeros_like(W)
+
+    mb = np.zeros_like(b)
+    vb = np.zeros_like(b)
+
+    beta1 = 0.9
+    beta2 = 0.999
+    eps = 1e-8
+
+    for epoch in range(1, ROUTER_EPOCHS + 1):
+        logits = X @ W.T + b
         logits -= logits.max(axis=1, keepdims=True)
 
         exp_l = np.exp(logits)
-        probs = exp_l / exp_l.sum(axis=1, keepdims=True)
+        probs = exp_l / exp_l.sum(
+            axis=1, keepdims=True
+        )
 
-        loss = -np.sum(
-            target_probs * np.log(probs + 1e-12)
+        loss_per_example = -np.sum(
+            Y * np.log(probs + 1e-12),
+            axis=1
+        )
+
+        loss = np.sum(
+            loss_per_example * sample_weights
         ) / N
 
-        grad_logits = (probs - target_probs) / N
-        dW = grad_logits.T @ X_router
+        grad_logits = (
+            (probs - Y) * sample_weights[:, None]
+        ) / N
+
+        dW = grad_logits.T @ X + ROUTER_L2 * W
         db = grad_logits.sum(axis=0)
 
-        W -= ROUTER_LR * dW
-        b -= ROUTER_LR * db
+        grad_norm = np.sqrt(
+            np.sum(dW * dW) + np.sum(db * db)
+        )
 
-        if epoch % 20 == 0 or epoch == ROUTER_EPOCHS - 1:
-            print(f"  router epoch {epoch:3d} loss {loss:.4f}")
+        if grad_norm > 5.0:
+            scale = 5.0 / grad_norm
+            dW *= scale
+            db *= scale
+
+        mW = beta1 * mW + (1 - beta1) * dW
+        vW = beta2 * vW + (1 - beta2) * (dW * dW)
+
+        mb = beta1 * mb + (1 - beta1) * db
+        vb = beta2 * vb + (1 - beta2) * (db * db)
+
+        correction1 = 1 - beta1 ** epoch
+        correction2 = 1 - beta2 ** epoch
+
+        mW_hat = mW / correction1
+        vW_hat = vW / correction2
+
+        mb_hat = mb / correction1
+        vb_hat = vb / correction2
+
+        W -= ROUTER_LR * mW_hat / (
+            np.sqrt(vW_hat) + eps
+        )
+
+        b -= ROUTER_LR * mb_hat / (
+            np.sqrt(vb_hat) + eps
+        )
+
+        if epoch == 1 or epoch % 100 == 0:
+            predictions = probs.argmax(axis=1)
+            targets = Y.argmax(axis=1)
+
+            accuracy = np.mean(
+                predictions == targets
+            )
+
+            print(
+                f"  router epoch {epoch:4d} "
+                f"loss {loss:.4f} "
+                f"accuracy {accuracy:.3f}"
+            )
 
     return W, b, global_vocab
 
 
 def main(artifacts_dir):
     artifacts_dir = Path(artifacts_dir)
+
     experts_dir = artifacts_dir / "experts"
-    experts_dir.mkdir(parents=True, exist_ok=True)
+    experts_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
     root = Path(__file__).resolve().parents[2]
     dataset_dir = root / "dataset"
 
     print("Loading examples...")
+
     examples = load_examples(dataset_dir)
-    print(f"  {len(examples)} examples with route labels")
+
+    print(
+        f"  {len(examples)} examples with route labels"
+    )
+
+    if not examples:
+        raise SystemExit(
+            "No training examples with route labels found."
+        )
 
     responses_by_domain = {}
 
@@ -392,8 +490,13 @@ def main(artifacts_dir):
     experts = []
 
     for idx, (name, keywords) in enumerate(DOMAINS):
-        extra = " ".join(responses_by_domain.get(name, []))
-        combined = keywords + (" " + extra if extra else "")
+        extra = " ".join(
+            responses_by_domain.get(name, [])
+        )
+
+        combined = keywords + (
+            " " + extra if extra else ""
+        )
 
         expert = train_expert(
             idx,
@@ -417,70 +520,74 @@ def main(artifacts_dir):
         examples,
     )
 
-    # Логическая карта: имя домена -> ключ весов.
     expert_map = {}
-
-    # Порядок экспертов сохраняется для выходов роутера.
     router_experts = []
+    expert_metadata = {}
 
-    # Финальные веса собираются в один словарь.
-    final_experts = {}
+    arrays = {
+        "router_W": W_router,
+        "router_b": b_router,
+    }
 
     for expert in experts:
-        weight_key = f"expert_{expert['id']:02d}"
+        prefix = f"expert_{expert['id']:02d}"
+        name = expert["name"]
 
-        expert_map[expert["name"]] = weight_key
+        expert_map[name] = prefix
 
         router_experts.append({
             "id": expert["id"],
-            "name": expert["name"],
-            "weight_key": weight_key,
+            "name": name,
+            "weight_key": prefix,
             "keywords": expert["vocab"],
         })
 
-        final_experts[weight_key] = {
+        expert_metadata[prefix] = {
             "id": expert["id"],
-            "name": expert["name"],
+            "name": name,
             "vocab": expert["vocab"],
             "d": expert["d"],
-            "E": expert["E"].tolist(),
-            "W": expert["W"].tolist(),
-            "b": expert["b"].tolist(),
         }
 
-    model = {
-        "format": "tiny-moe-v3",
+        arrays[f"{prefix}_E"] = expert["E"]
+        arrays[f"{prefix}_W"] = expert["W"]
+        arrays[f"{prefix}_b"] = expert["b"]
 
+    metadata = {
+        "format": MODEL_FORMAT,
+        "name": MODEL_NAME,
+        "version": MODEL_VERSION,
         "router": {
             "type": "linear_softmax",
             "temperature": 1.0,
-
             "experts": router_experts,
             "expert_map": expert_map,
-
             "features": "prompt_bag_of_words",
             "vocab": global_vocab,
-            "W": W_router.tolist(),
-            "b": b_router.tolist(),
         },
-
-        "experts": final_experts,
+        "experts": expert_metadata,
     }
 
-    out = artifacts_dir / "moe_model.json"
+    out = artifacts_dir / "moe_model.npz"
 
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(model, f, ensure_ascii=False)
+    save_npz(
+        out,
+        metadata,
+        **arrays,
+    )
 
     total_expert_params = sum(
         expert["params"] for expert in experts
     )
 
     router_params = (
-        len(experts) * len(global_vocab) + len(experts)
+        W_router.size + b_router.size
     )
 
     print(f"\nSaved {out}")
+    print(
+        f"  model: {MODEL_NAME} v{MODEL_VERSION}"
+    )
     print(
         f"  experts: {len(experts)}, "
         f"expert params: {total_expert_params}"
@@ -489,7 +596,13 @@ def main(artifacts_dir):
         f"  router: linear_softmax, "
         f"params: {router_params}"
     )
-    print(f"  file size: {out.stat().st_size} bytes")
+    print(
+        f"  total params: "
+        f"{total_expert_params + router_params}"
+    )
+    print(
+        f"  file size: {out.stat().st_size} bytes"
+    )
 
 
 if __name__ == "__main__":
@@ -498,7 +611,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--artifacts",
         default=str(
-            Path(__file__).resolve().parents[2] / "artifacts"
+            Path(__file__).resolve().parents[2]
+            / "artifacts"
         ),
     )
 

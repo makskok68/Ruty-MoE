@@ -4,6 +4,8 @@ import math
 import random
 import re
 
+import numpy as np
+
 
 class MoEModel:
     FALLBACK = (
@@ -12,93 +14,116 @@ class MoEModel:
     )
 
     def __init__(self, model_path):
-        with open(model_path, encoding="utf-8") as f:
-            model = json.load(f)
+        with np.load(model_path, allow_pickle=False) as archive:
+            if "metadata_json" not in archive:
+                raise ValueError("NPZ archive has no metadata_json")
 
-        self.format = model["format"]
-
-        router = model["router"]
-        self.router_type = router["type"]
-        self.temperature = router.get("temperature", 1.0)
-
-        self.router_experts = router["experts"]
-        self.router_W = router.get("W")
-        self.router_b = router.get("b", [])
-
-        self.expert_map = router.get("expert_map")
-
-        stored_experts = model["experts"]
-
-        # Поддерживаем словарь весов v3 и список экспертов v2.
-        if isinstance(stored_experts, dict):
-            self.weight_store = stored_experts
-        elif isinstance(stored_experts, list):
-            self.weight_store = {}
-
-            for index, expert in enumerate(stored_experts):
-                weight_key = f"expert_{expert.get('id', index):02d}"
-                self.weight_store[weight_key] = expert
-        else:
-            raise ValueError("Invalid experts storage format")
-
-        # Для старого формата создаём карту автоматически.
-        if self.expert_map is None:
-            self.expert_map = {}
-
-            for index, expert in enumerate(self.router_experts):
-                name = expert["name"]
-                weight_key = expert.get(
-                    "weight_key",
-                    f"expert_{expert.get('id', index):02d}",
-                )
-
-                if weight_key not in self.weight_store:
-                    # Дополнительная совместимость со списком экспертов.
-                    for key, stored in self.weight_store.items():
-                        if stored.get("name") == name:
-                            weight_key = key
-                            break
-
-                self.expert_map[name] = weight_key
-
-        # Проверяем карту и формируем список в порядке выходов роутера.
-        self.experts = []
-        global_vocab = set()
-
-        for router_expert in self.router_experts:
-            name = router_expert["name"]
-
-            weight_key = router_expert.get(
-                "weight_key",
-                self.expert_map.get(name),
+            metadata = json.loads(
+                str(archive["metadata_json"].item())
             )
 
-            if weight_key is None:
-                raise ValueError(
-                    f"Expert '{name}' has no entry in expert_map"
-                )
+            self.format = metadata["format"]
+            self.name = metadata.get("name", "Unknown model")
+            self.version = metadata.get("version", 0)
 
-            if weight_key not in self.weight_store:
-                raise ValueError(
-                    f"Expert '{name}' points to missing weights "
-                    f"'{weight_key}'"
-                )
+            router = metadata["router"]
 
-            expert = self.weight_store[weight_key]
+            self.router_type = router["type"]
+            self.temperature = float(
+                router.get("temperature", 1.0)
+            )
 
-            if expert.get("name") != name:
-                raise ValueError(
-                    f"Expert map mismatch: '{name}' points to "
-                    f"weights belonging to '{expert.get('name')}'"
-                )
+            self.router_experts = router["experts"]
+            self.expert_map = router["expert_map"]
 
-            expert["stoi"] = {
+            self.router_vocab = router["vocab"]
+            self.router_gidx = {
                 word: i
-                for i, word in enumerate(expert["vocab"])
+                for i, word in enumerate(self.router_vocab)
             }
 
-            self.experts.append(expert)
-            global_vocab.update(expert["vocab"])
+            self.router_W = np.array(
+                archive["router_W"],
+                dtype=np.float32,
+            )
+            self.router_b = np.array(
+                archive["router_b"],
+                dtype=np.float32,
+            )
+
+            stored_experts = metadata["experts"]
+            self.experts = []
+            global_vocab = set()
+
+            for router_expert in self.router_experts:
+                name = router_expert["name"]
+
+                # Разрешаем логическое имя через expert_map.
+                weight_key = self.expert_map.get(name)
+
+                if weight_key is None:
+                    raise ValueError(
+                        f"Expert '{name}' missing from expert_map"
+                    )
+
+                if weight_key not in stored_experts:
+                    raise ValueError(
+                        f"Missing expert metadata: '{weight_key}'"
+                    )
+
+                info = stored_experts[weight_key]
+
+                if info["name"] != name:
+                    raise ValueError(
+                        f"Expert map mismatch: '{name}' points to "
+                        f"'{info['name']}'"
+                    )
+
+                expert = {
+                    "id": info["id"],
+                    "name": name,
+                    "vocab": info["vocab"],
+                    "d": info["d"],
+                    "E": np.array(
+                        archive[f"{weight_key}_E"],
+                        dtype=np.float32,
+                    ),
+                    "W": np.array(
+                        archive[f"{weight_key}_W"],
+                        dtype=np.float32,
+                    ),
+                    "b": np.array(
+                        archive[f"{weight_key}_b"],
+                        dtype=np.float32,
+                    ),
+                }
+
+                expert["stoi"] = {
+                    word: i
+                    for i, word in enumerate(expert["vocab"])
+                }
+
+                if expert["E"].shape != (
+                    len(expert["vocab"]), expert["d"]
+                ):
+                    raise ValueError(
+                        f"Invalid E dimensions for expert '{name}'"
+                    )
+
+                if expert["W"].shape != (
+                    len(expert["vocab"]), expert["d"]
+                ):
+                    raise ValueError(
+                        f"Invalid W dimensions for expert '{name}'"
+                    )
+
+                if expert["b"].shape != (len(expert["vocab"]),):
+                    raise ValueError(
+                        f"Invalid b dimensions for expert '{name}'"
+                    )
+
+                self.experts.append(expert)
+                global_vocab.update(expert["vocab"])
 
         self.global_vocab = sorted(global_vocab)
         self.gidx = {
@@ -106,22 +131,14 @@ class MoEModel:
             for i, word in enumerate(self.global_vocab)
         }
 
-        self.router_vocab = router.get("vocab", self.global_vocab)
-        self.router_gidx = {
-            word: i
-            for i, word in enumerate(self.router_vocab)
-        }
+        R = len(self.router_experts)
+        V = len(self.router_vocab)
 
-        if self.router_W is not None:
-            if len(self.router_W) != len(self.router_experts):
-                raise ValueError(
-                    "Router W dimensions do not match router experts"
-                )
+        if self.router_W.shape != (R, V):
+            raise ValueError("Router W dimensions do not match metadata")
 
-            if len(self.router_b) != len(self.router_experts):
-                raise ValueError(
-                    "Router b dimensions do not match router experts"
-                )
+        if self.router_b.shape != (R,):
+            raise ValueError("Router b dimensions do not match metadata")
 
     @staticmethod
     def normalize(text):
@@ -129,30 +146,26 @@ class MoEModel:
 
     @staticmethod
     def _softmax(values):
-        if not values:
-            return []
+        values = np.asarray(values, dtype=np.float64)
 
-        maximum = max(values)
-        exponents = [
-            math.exp(value - maximum)
-            for value in values
-        ]
+        if values.size == 0:
+            return np.array([], dtype=np.float64)
 
-        total = sum(exponents)
+        values = values - np.max(values)
+        exponents = np.exp(values)
+        total = exponents.sum()
 
         if total == 0:
-            return [1.0 / len(values)] * len(values)
+            return np.full(
+                len(values),
+                1.0 / len(values),
+                dtype=np.float64,
+            )
 
-        return [
-            value / total
-            for value in exponents
-        ]
+        return exponents / total
 
     def router_weights(self, prompt):
-        if (
-            self.router_type == "linear_softmax"
-            and self.router_W is not None
-        ):
+        if self.router_type == "linear_softmax":
             tokens = self.normalize(prompt).split()
             R = len(self.router_experts)
 
@@ -160,30 +173,27 @@ class MoEModel:
                 return []
 
             if not tokens:
-                return [1.0 / R] * R
+                return np.full(R, 1.0 / R)
 
-            scale = 1.0 / len(tokens)
-            counts = {}
+            ids = [
+                self.router_gidx[token]
+                for token in tokens
+                if token in self.router_gidx
+            ]
 
-            for token in tokens:
-                if token in self.router_gidx:
-                    counts[token] = counts.get(token, 0) + 1
+            if not ids:
+                return np.full(R, 1.0 / R)
 
-            logits = []
+            counts = np.bincount(
+                ids,
+                minlength=len(self.router_vocab),
+            ).astype(np.float32)
 
-            for r in range(R):
-                logit = self.router_b[r]
+            counts /= len(tokens)
 
-                for word, count in counts.items():
-                    word_id = self.router_gidx[word]
-
-                    logit += (
-                        self.router_W[r][word_id]
-                        * count
-                        * scale
-                    )
-
-                logits.append(logit * self.temperature)
+            logits = (
+                self.router_W @ counts + self.router_b
+            ) * self.temperature
 
             return self._softmax(logits)
 
@@ -191,17 +201,15 @@ class MoEModel:
 
         scores = [
             sum(
-                1
-                for word in words
+                1 for word in words
                 if word in expert["keywords"]
             )
             for expert in self.router_experts
         ]
 
-        return self._softmax([
-            score * self.temperature
-            for score in scores
-        ])
+        return self._softmax(
+            np.asarray(scores) * self.temperature
+        )
 
     def expert_probs(self, expert, word):
         word = self.normalize(word)
@@ -210,26 +218,21 @@ class MoEModel:
             return None
 
         x = expert["E"][expert["stoi"][word]]
-        d = expert["d"]
 
-        logits = [
-            sum(
-                expert["W"][j][k] * x[k]
-                for k in range(d)
-            ) + expert["b"][j]
-            for j in range(len(expert["vocab"]))
-        ]
+        logits = expert["W"] @ x + expert["b"]
 
         return self._softmax(logits)
 
     def combine(self, prompt, current_word):
         alpha = self.router_weights(prompt)
 
-        P = [0.0] * len(self.global_vocab)
+        P = np.zeros(
+            len(self.global_vocab),
+            dtype=np.float64,
+        )
+
         used = []
 
-        # self.experts уже выстроен в порядке router.experts.
-        # Каждый элемент найден через expert_map.
         for r, expert in enumerate(self.experts):
             probs = self.expert_probs(expert, current_word)
 
@@ -238,18 +241,19 @@ class MoEModel:
 
             used.append(expert["name"])
 
-            for j, word in enumerate(expert["vocab"]):
-                P[self.gidx[word]] += alpha[r] * probs[j]
+            indexes = [
+                self.gidx[word]
+                for word in expert["vocab"]
+            ]
 
-        total = sum(P)
+            P[indexes] += alpha[r] * probs
+
+        total = P.sum()
 
         if total == 0:
             return None, alpha, used
 
-        return [
-            probability / total
-            for probability in P
-        ], alpha, used
+        return P / total, alpha, used
 
     def find_start(self, prompt):
         tokens = self.normalize(prompt).split()
@@ -278,10 +282,7 @@ class MoEModel:
         output = [current]
 
         for _ in range(steps):
-            probabilities, _, _ = self.combine(
-                start,
-                current,
-            )
+            probabilities, _, _ = self.combine(start, current)
 
             if probabilities is None:
                 break
@@ -298,10 +299,7 @@ class MoEModel:
                         index = j
                         break
             else:
-                index = max(
-                    range(len(probabilities)),
-                    key=lambda j: probabilities[j],
-                )
+                index = int(np.argmax(probabilities))
 
             current = self.global_vocab[index]
             output.append(current)
