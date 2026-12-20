@@ -1,308 +1,151 @@
-
 import json
-import math
 import random
-import re
+from pathlib import Path
 
 import numpy as np
 
+from python.core.schema import NeuronMap
+from python.core.tokenizer import BOS_ID, EOS_ID, SPECIAL_TOKENS, Tokenizer
+from python.moe.blocks import SuperBlockStore
+from python.moe.router import LinearRouter
+
+
+SPECIAL_COUNT = len(SPECIAL_TOKENS)
+
 
 class MoEModel:
-    FALLBACK = (
-        "Я пока знаю только несколько тем: код, математика, кулинария, космос, "
-        "музыка, спорт, история и путешествия. Попробуйте, например, «космос»."
-    )
-
-    def __init__(self, model_path):
+    def __init__(self, model_path: str | Path, blocks_dir: str | Path | None = None):
+        model_path = Path(model_path)
         with np.load(model_path, allow_pickle=False) as archive:
             if "metadata_json" not in archive:
                 raise ValueError("NPZ archive has no metadata_json")
+            meta = json.loads(str(archive["metadata_json"].item()))
 
-            metadata = json.loads(
-                str(archive["metadata_json"].item())
-            )
+            self.format = meta["format"]
+            self.name = meta.get("name", "Unknown")
+            self.version = meta.get("version", 0)
+            self.context_len = int(meta.get("context_len", 1))
 
-            self.format = metadata["format"]
-            self.name = metadata.get("name", "Unknown model")
-            self.version = metadata.get("version", 0)
+            self.tokenizer = Tokenizer.from_dict(meta["tokenizer"])
+            self.neuron_map = NeuronMap.from_dict(meta["neuron_map"])
 
-            router = metadata["router"]
+            router_W = np.array(archive["router_W"], dtype=np.float32)
+            router_b = np.array(archive["router_b"], dtype=np.float32)
 
-            self.router_type = router["type"]
-            self.temperature = float(
-                router.get("temperature", 1.0)
-            )
+        self.router = LinearRouter(router_W, router_b, self.tokenizer, self.neuron_map)
+        target_blocks_dir = Path(blocks_dir) if blocks_dir else model_path.parent / "blocks"
+        self.blocks = SuperBlockStore(target_blocks_dir, self.neuron_map)
 
-            self.router_experts = router["experts"]
-            self.expert_map = router["expert_map"]
+    def _initial_known_ids(self, prompt: str) -> list[int]:
+        return [i for i in self.tokenizer.encode(prompt) if i >= SPECIAL_COUNT]
 
-            self.router_vocab = router["vocab"]
-            self.router_gidx = {
-                word: i
-                for i, word in enumerate(self.router_vocab)
-            }
-
-            self.router_W = np.array(
-                archive["router_W"],
-                dtype=np.float32,
-            )
-            self.router_b = np.array(
-                archive["router_b"],
-                dtype=np.float32,
-            )
-
-            stored_experts = metadata["experts"]
-            self.experts = []
-            global_vocab = set()
-
-            for router_expert in self.router_experts:
-                name = router_expert["name"]
-
-                # Разрешаем логическое имя через expert_map.
-                weight_key = self.expert_map.get(name)
-
-                if weight_key is None:
-                    raise ValueError(
-                        f"Expert '{name}' missing from expert_map"
-                    )
-
-                if weight_key not in stored_experts:
-                    raise ValueError(
-                        f"Missing expert metadata: '{weight_key}'"
-                    )
-
-                info = stored_experts[weight_key]
-
-                if info["name"] != name:
-                    raise ValueError(
-                        f"Expert map mismatch: '{name}' points to "
-                        f"'{info['name']}'"
-                    )
-
-                expert = {
-                    "id": info["id"],
-                    "name": name,
-                    "vocab": info["vocab"],
-                    "d": info["d"],
-                    "E": np.array(
-                        archive[f"{weight_key}_E"],
-                        dtype=np.float32,
-                    ),
-                    "W": np.array(
-                        archive[f"{weight_key}_W"],
-                        dtype=np.float32,
-                    ),
-                    "b": np.array(
-                        archive[f"{weight_key}_b"],
-                        dtype=np.float32,
-                    ),
-                }
-
-                expert["stoi"] = {
-                    word: i
-                    for i, word in enumerate(expert["vocab"])
-                }
-
-                if expert["E"].shape != (
-                    len(expert["vocab"]), expert["d"]
-                ):
-                    raise ValueError(
-                        f"Invalid E dimensions for expert '{name}'"
-                    )
-
-                if expert["W"].shape != (
-                    len(expert["vocab"]), expert["d"]
-                ):
-                    raise ValueError(
-                        f"Invalid W dimensions for expert '{name}'"
-                    )
-
-                if expert["b"].shape != (len(expert["vocab"]),):
-                    raise ValueError(
-                        f"Invalid b dimensions for expert '{name}'"
-                    )
-
-                self.experts.append(expert)
-                global_vocab.update(expert["vocab"])
-
-        self.global_vocab = sorted(global_vocab)
-        self.gidx = {
-            word: i
-            for i, word in enumerate(self.global_vocab)
-        }
-
-        R = len(self.router_experts)
-        V = len(self.router_vocab)
-
-        if self.router_W.shape != (R, V):
-            raise ValueError("Router W dimensions do not match metadata")
-
-        if self.router_b.shape != (R,):
-            raise ValueError("Router b dimensions do not match metadata")
-
-    @staticmethod
-    def normalize(text):
-        return re.sub(r"[^\w\s]", "", text.lower())
-
-    @staticmethod
-    def _softmax(values):
-        values = np.asarray(values, dtype=np.float64)
-
-        if values.size == 0:
-            return np.array([], dtype=np.float64)
-
-        values = values - np.max(values)
-        exponents = np.exp(values)
-        total = exponents.sum()
-
-        if total == 0:
-            return np.full(
-                len(values),
-                1.0 / len(values),
-                dtype=np.float64,
-            )
-
-        return exponents / total
-
-    def router_weights(self, prompt):
-        if self.router_type == "linear_softmax":
-            tokens = self.normalize(prompt).split()
-            R = len(self.router_experts)
-
-            if R == 0:
-                return []
-
-            if not tokens:
-                return np.full(R, 1.0 / R)
-
-            ids = [
-                self.router_gidx[token]
-                for token in tokens
-                if token in self.router_gidx
-            ]
-
-            if not ids:
-                return np.full(R, 1.0 / R)
-
-            counts = np.bincount(
-                ids,
-                minlength=len(self.router_vocab),
-            ).astype(np.float32)
-
-            counts /= len(tokens)
-
-            logits = (
-                self.router_W @ counts + self.router_b
-            ) * self.temperature
-
-            return self._softmax(logits)
-
-        words = self.normalize(prompt).split()
-
-        scores = [
-            sum(
-                1 for word in words
-                if word in expert["keywords"]
-            )
-            for expert in self.router_experts
-        ]
-
-        return self._softmax(
-            np.asarray(scores) * self.temperature
+    def route(self, prompt: str, top_k: int = 2, temperature: float = 1.0) -> list[tuple[str, float]]:
+        ids, weights = self.router.select_for_message(
+            prompt, top_k=top_k, temperature=temperature
         )
+        result = []
+        for eid, w in zip(ids, weights):
+            entry = self.neuron_map.by_id(int(eid))
+            if entry is not None:
+                result.append((entry["name"], float(w)))
+        return result
 
-    def expert_probs(self, expert, word):
-        word = self.normalize(word)
-
-        if word not in expert["stoi"]:
-            return None
-
-        x = expert["E"][expert["stoi"][word]]
-
-        logits = expert["W"] @ x + expert["b"]
-
-        return self._softmax(logits)
-
-    def combine(self, prompt, current_word):
-        alpha = self.router_weights(prompt)
-
-        P = np.zeros(
-            len(self.global_vocab),
-            dtype=np.float64,
-        )
-
-        used = []
-
-        for r, expert in enumerate(self.experts):
-            probs = self.expert_probs(expert, current_word)
-
-            if probs is None:
-                continue
-
-            used.append(expert["name"])
-
-            indexes = [
-                self.gidx[word]
-                for word in expert["vocab"]
-            ]
-
-            P[indexes] += alpha[r] * probs
-
-        total = P.sum()
-
-        if total == 0:
-            return None, alpha, used
-
-        return P / total, alpha, used
-
-    def find_start(self, prompt):
-        tokens = self.normalize(prompt).split()
-
-        for token in reversed(tokens):
-            if token in self.gidx:
-                return token
-
-            for cut in range(1, 4):
-                if len(token) > cut:
-                    candidate = token[:-cut]
-
-                    if candidate in self.gidx:
-                        return candidate
-
-        return None
-
-    def generate(self, start, steps=8, sample=False, rng=None):
+    def generate(
+        self,
+        prompt: str,
+        steps: int = 12,
+        sample: bool = False,
+        temperature: float = 1.0,
+        router_temperature: float = 1.0,
+        top_k: int = 2,
+        rng: random.Random | None = None,
+        debug: bool = False,
+    ) -> str:
         rng = rng or random.Random()
+        prompt_tokens = self.tokenizer.tokenize(prompt)
+        known_ids = self._initial_known_ids(prompt)
+        if not known_ids:
+            if debug:
+                print(f"[debug] tokens={prompt_tokens} -> no known tokens")
+            return "Не нашёл знакомых слов в запросе."
 
-        current = self.find_start(start)
+        # Роутинг один раз на всё сообщение:
+        active_ids, active_weights = self.router.select_for_message(
+            prompt, top_k=top_k, temperature=router_temperature
+        )
 
-        if current is None:
-            return self.FALLBACK
+        # Берём последние context_len токенов и дополняем слева <bos>.
+        tail = known_ids[-self.context_len:]
+        context = [BOS_ID] * max(0, self.context_len - len(tail)) + tail
+        out_ids = list(tail)
 
-        output = [current]
+        if debug:
+            ctx_words = [self.tokenizer.vocab[i] for i in context]
+            print(f"[debug] prompt_tokens={prompt_tokens}")
+            print(f"[debug] context_len={self.context_len} | init_context={ctx_words}")
+            print(
+                f"[debug] mode={'sample' if sample else 'greedy'} "
+                f"temp={temperature} router_temp={router_temperature} top_k={top_k}"
+            )
+            for eid, w in zip(active_ids, active_weights):
+                entry = self.neuron_map.by_id(int(eid))
+                if entry is not None:
+                    print(
+                        f"[debug] active expert id={entry['id']:02d} ({entry['name']}) "
+                        f"weight={w:.4f} -> {entry['block_name']}[slot={entry['slot']}]"
+                    )
 
-        for _ in range(steps):
-            probabilities, _, _ = self.combine(start, current)
-
-            if probabilities is None:
-                break
+        for step in range(1, steps + 1):
+            probs = self.blocks.next_token_probs(active_ids, active_weights, context)
 
             if sample:
-                value = rng.random()
-                accumulated = 0.0
-                index = len(probabilities) - 1
+                temp = max(float(temperature), 1e-4)
+                valid = probs > 1e-12
+                if not np.any(valid):
+                    if debug:
+                        print(f"[debug] step {step:02d}: no valid candidates, stopping")
+                    break
+                scaled = np.full_like(probs, -np.inf, dtype=np.float64)
+                scaled[valid] = np.log(probs[valid]) / temp
+                scaled[valid] -= np.max(scaled[valid])
+                exps = np.zeros_like(probs, dtype=np.float64)
+                exps[valid] = np.exp(scaled[valid])
+                probs = exps / exps.sum()
 
-                for j, probability in enumerate(probabilities):
-                    accumulated += probability
-
-                    if value <= accumulated:
-                        index = j
+                r = rng.random()
+                acc = 0.0
+                next_id = int(np.where(valid)[0][-1])
+                for idx, p in enumerate(probs):
+                    if p <= 0.0:
+                        continue
+                    acc += p
+                    if r <= acc:
+                        next_id = idx
                         break
             else:
-                index = int(np.argmax(probabilities))
+                next_id = int(np.argmax(probs))
 
-            current = self.global_vocab[index]
-            output.append(current)
+            if debug:
+                nonzero = int(np.sum(probs > 1e-9))
+                top_idx = np.argsort(probs)[::-1][:3]
+                top_str = ", ".join(
+                    f"'{self.tokenizer.vocab[int(i)]}':{probs[int(i)]:.3f}"
+                    for i in top_idx if probs[int(i)] > 1e-9
+                )
+                ctx_str = " ".join(self.tokenizer.vocab[i] for i in context)
+                print(
+                    f"[debug] step {step:02d}: [{ctx_str}] "
+                    f"-> '{self.tokenizer.vocab[next_id]}' (p={probs[next_id]:.3f}) "
+                    f"| candidates={nonzero} | top3=[{top_str}]"
+                )
 
-        return " ".join(output)
+            if next_id == EOS_ID:
+                if debug:
+                    print(f"[debug] step {step:02d}: hit <eos>, stopping")
+                break
+
+            out_ids.append(next_id)
+            context = context[1:] + [next_id]
+
+        return self.tokenizer.decode(out_ids)
 
