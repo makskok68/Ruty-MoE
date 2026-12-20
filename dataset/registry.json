@@ -81,6 +81,126 @@
         "repeat": 8,
         "max_tokens": 128
       }
+    },
+    {
+      "path": "creative.jsonl",
+      "expert": "creative",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "data.jsonl",
+      "expert": "data",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "extraction.jsonl",
+      "expert": "extraction",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "factual.jsonl",
+      "expert": "factual",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "general.jsonl",
+      "expert": "general",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "other.jsonl",
+      "expert": "other",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "planning.jsonl",
+      "expert": "planning",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "reasoning.jsonl",
+      "expert": "reasoning",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "routing.jsonl",
+      "expert": "routing",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "summarization.jsonl",
+      "expert": "summarization",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "support.jsonl",
+      "expert": "support",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
+    },
+    {
+      "path": "translation.jsonl",
+      "expert": "translation",
+      "settings": {
+        "weight": 1.0,
+        "shuffle": true,
+        "repeat": 8,
+        "max_tokens": 128
+      }
     }
   ]
 }

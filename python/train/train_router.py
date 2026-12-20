@@ -14,6 +14,43 @@ EPOCHS = 20
 LR = 0.1
 
 
+<<<<<<< HEAD
+=======
+def extract_text(record, text_key):
+    """Extract text from a record.
+
+    Supports:
+      - flat string field record[text_key]
+      - messages list: [{"role": ..., "content": ...}, ...]
+      - list of strings
+    Falls back to record["messages"] / record["text"] if text_key is missing/empty.
+    """
+    candidates = []
+    if text_key in record:
+        candidates.append(record[text_key])
+    for key in ("messages", "text"):
+        if key != text_key and key in record:
+            candidates.append(record[key])
+
+    for val in candidates:
+        if isinstance(val, str) and val.strip():
+            return val
+        if isinstance(val, list):
+            parts = []
+            for item in val:
+                if isinstance(item, dict):
+                    content = item.get("content", "")
+                    if content:
+                        parts.append(content)
+                elif isinstance(item, str):
+                    parts.append(item)
+            joined = " ".join(parts)
+            if joined.strip():
+                return joined
+    return ""
+
+
+>>>>>>> e70e4eb (Active work)
 def load_positions(dataset_dir, model):
     registry = json.loads((dataset_dir / "registry.json").read_text(encoding="utf-8"))
     text_key = registry.get("text_key", "text")
@@ -26,20 +63,39 @@ def load_positions(dataset_dir, model):
         weight = float(settings.get("weight", 1.0))
         shuffle = shuffle or bool(settings.get("shuffle", False))
         path = dataset_dir / entry["path"]
+<<<<<<< HEAD
+=======
+        if not path.exists():
+            print(f"  skip missing dataset: {path}")
+            continue
+>>>>>>> e70e4eb (Active work)
         with path.open(encoding="utf-8") as f:
             for line in f:
                 if not line.strip():
                     continue
                 record = json.loads(line)
+<<<<<<< HEAD
                 tokens = MoEModel.normalize(record[text_key]).split()
+=======
+                raw_text = extract_text(record, text_key)
+                if not raw_text:
+                    continue
+                tokens = MoEModel.normalize(raw_text).split()
+>>>>>>> e70e4eb (Active work)
                 if max_tokens is not None:
                     tokens = tokens[:int(max_tokens)]
                 ids = [model.gidx[w] for w in tokens if w in model.gidx]
                 if len(ids) < 2:
                     continue
+<<<<<<< HEAD
                 scale = 1.0 / max(1, len(tokens))
                 shard = [
                     (ids, ids[t], ids[t + 1], weight, scale)
+=======
+                # features = tokens up to position t (inclusive), no future leakage
+                shard = [
+                    (ids, t, ids[t], ids[t + 1], weight)
+>>>>>>> e70e4eb (Active work)
                     for t in range(len(ids) - 1)
                 ]
                 for _ in range(repeat):
@@ -51,7 +107,14 @@ def main(artifacts_dir):
     artifacts_dir = Path(artifacts_dir)
     model_path = artifacts_dir / "moe_model.json"
     if not model_path.exists():
+<<<<<<< HEAD
         raise SystemExit("Run `python3 main.py convert` first.")
+=======
+        raise SystemExit(
+            "Run `python3 train_experts.py` and `python3 convert_to_single.py` first "
+            "(or `python3 main.py convert`) to build moe_model.json."
+        )
+>>>>>>> e70e4eb (Active work)
     model = MoEModel(model_path)
     positions, shuffle = load_positions(ROOT / "dataset", model)
     if not positions:
@@ -75,7 +138,12 @@ def main(artifacts_dir):
             rng.shuffle(positions)
         total_loss = 0.0
         total_weight = 0.0
+<<<<<<< HEAD
         for features, cur, target, weight, scale in positions:
+=======
+        for features, t, cur, target, weight in positions:
+            scale = 1.0 / max(1, t + 1)
+>>>>>>> e70e4eb (Active work)
             cur_word = model.global_vocab[cur]
             target_word = model.global_vocab[target]
             participating = [
@@ -95,8 +163,13 @@ def main(artifacts_dir):
             logits = []
             for r in participating:
                 logit = b[r]
+<<<<<<< HEAD
                 for j in features:
                     logit += W[r][j] * scale
+=======
+                for idx in range(t + 1):
+                    logit += W[r][features[idx]] * scale
+>>>>>>> e70e4eb (Active work)
                 logits.append(logit)
             m = max(logits)
             ex = [math.exp(x - m) for x in logits]
@@ -111,8 +184,13 @@ def main(artifacts_dir):
             for i, r in enumerate(participating):
                 dlogit = weight * beta[i] * (gs[i] - avg)
                 b[r] -= LR * dlogit
+<<<<<<< HEAD
                 for j in features:
                     W[r][j] -= LR * dlogit * scale
+=======
+                for idx in range(t + 1):
+                    W[r][features[idx]] -= LR * dlogit * scale
+>>>>>>> e70e4eb (Active work)
         if total_weight:
             print(f"router epoch {epoch:3d} loss {total_loss / total_weight:.4f}")
         else:

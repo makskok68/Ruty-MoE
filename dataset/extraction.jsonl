@@ -1,0 +1,15 @@
+{"id":111,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Извлеки дату: заказ будет доставлен 14 мая."},{"role":"assistant","content":"14 мая."}]}
+{"id":112,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди email в тексте: пиши на test@example.com."},{"role":"assistant","content":"test@example.com."}]}
+{"id":113,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Выдели сумму: счёт на 2500 рублей."},{"role":"assistant","content":"2500 рублей."}]}
+{"id":114,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди имя: менеджер Анна подтвердила заказ."},{"role":"assistant","content":"Анна."}]}
+{"id":115,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Извлеки телефон: звоните +7 900 000 00 00."},{"role":"assistant","content":"+7 900 000 00 00."}]}
+{"id":176,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди город: доставка в Казань."},{"role":"assistant","content":"Казань."}]}
+{"id":177,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Извлеки время: встреча в 16:30."},{"role":"assistant","content":"16:30."}]}
+{"id":178,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди номер заказа: заказ 789."},{"role":"assistant","content":"789."}]}
+{"id":179,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Выдели валюту: 100 долларов."},{"role":"assistant","content":"долларов."}]}
+{"id":180,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди дату: отчёт до 1 июня."},{"role":"assistant","content":"1 июня."}]}
+{"id":246,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Извлеки адрес: Москва, улица Ленина, 5."},{"role":"assistant","content":"Москва, улица Ленина, 5."}]}
+{"id":247,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди сумму: итого 4200 рублей."},{"role":"assistant","content":"4200 рублей."}]}
+{"id":248,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Выдели имя: Иванов Иван."},{"role":"assistant","content":"Иванов Иван."}]}
+{"id":249,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди дату: старт 3 июля."},{"role":"assistant","content":"3 июля."}]}
+{"id":250,"route":["extraction"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Извлеки email: support@site.ru."},{"role":"assistant","content":"support@site.ru."}]}

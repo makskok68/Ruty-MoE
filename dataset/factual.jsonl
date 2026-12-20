@@ -1,0 +1,25 @@
+{"id":51,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Столица Франции?"},{"role":"assistant","content":"Париж."}]}
+{"id":52,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько планет в Солнечной системе?"},{"role":"assistant","content":"Восемь планет."}]}
+{"id":53,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Кто написал Войну и мир?"},{"role":"assistant","content":"Лев Толстой."}]}
+{"id":54,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Какой газ нужен растениям для фотосинтеза?"},{"role":"assistant","content":"Углекислый газ."}]}
+{"id":55,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Самая длинная река в мире?"},{"role":"assistant","content":"Обычно называют Нил или Амазонку, зависит от критериев."}]}
+{"id":56,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Что измеряет вольтметр?"},{"role":"assistant","content":"Напряжение."}]}
+{"id":57,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Когда был первый полёт человека в космос?"},{"role":"assistant","content":"12 апреля 1961 года."}]}
+{"id":58,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Что такое H2O?"},{"role":"assistant","content":"Вода."}]}
+{"id":59,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Кто автор теории относительности?"},{"role":"assistant","content":"Альберт Эйнштейн."}]}
+{"id":60,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько сторон у шестиугольника?"},{"role":"assistant","content":"Шесть."}]}
+{"id":141,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Столица Японии?"},{"role":"assistant","content":"Токио."}]}
+{"id":142,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько дней в високосном году?"},{"role":"assistant","content":"366."}]}
+{"id":143,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Что изучает биология?"},{"role":"assistant","content":"Живые организмы и их взаимодействия."}]}
+{"id":144,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Кто написал Евгения Онегина?"},{"role":"assistant","content":"Александр Пушкин."}]}
+{"id":145,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Какой металл жидкий при комнатной температуре?"},{"role":"assistant","content":"Ртуть."}]}
+{"id":211,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Столица Германии?"},{"role":"assistant","content":"Берлин."}]}
+{"id":212,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько цветов в радуге?"},{"role":"assistant","content":"Семь."}]}
+{"id":213,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Что такое энергия?"},{"role":"assistant","content":"Способность системы совершать работу."}]}
+{"id":214,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Кто автор Гамлета?"},{"role":"assistant","content":"Уильям Шекспир."}]}
+{"id":215,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Какой орган качает кровь?"},{"role":"assistant","content":"Сердце."}]}
+{"id":281,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Столица Италии?"},{"role":"assistant","content":"Рим."}]}
+{"id":282,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько минут в часе?"},{"role":"assistant","content":"60."}]}
+{"id":283,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Что такое фотосинтез?"},{"role":"assistant","content":"Процесс образования органики растениями на свету."}]}
+{"id":284,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Кто автор Дон Кихота?"},{"role":"assistant","content":"Мигель де Сервантес."}]}
+{"id":285,"route":["factual"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Какой орган отвечает за дыхание?"},{"role":"assistant","content":"Лёгкие."}]}

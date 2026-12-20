@@ -1,3 +1,25 @@
-{"text": "интеграл формула калькулятор математика производная график уравнение логарифм прогрессия степень корень"}
-{"text": "интеграл формула калькулятор математика производная"}
-{"text": "график уравнение логарифм прогрессия степень корень"}
+{"id":11,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько будет 12 умножить на 8?"},{"role":"assistant","content":"12 умножить на 8 равно 96."}]}
+{"id":12,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Реши уравнение x+5=12."},{"role":"assistant","content":"x = 12 - 5 = 7."}]}
+{"id":13,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди площадь прямоугольника 4 на 9."},{"role":"assistant","content":"Площадь равна 4 * 9 = 36."}]}
+{"id":14,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Чему равен 20 процентов от 150?"},{"role":"assistant","content":"20 процентов от 150 равно 30."}]}
+{"id":15,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сократи дробь 8/12."},{"role":"assistant","content":"8/12 сокращается до 2/3."}]}
+{"id":16,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько градусов в прямом угле?"},{"role":"assistant","content":"В прямом угле 90 градусов."}]}
+{"id":17,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Реши 3x=21."},{"role":"assistant","content":"x = 21 / 3 = 7."}]}
+{"id":18,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Что больше: 7/8 или 3/4?"},{"role":"assistant","content":"7/8 больше, так как 3/4 = 6/8."}]}
+{"id":19,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди среднее чисел 4, 8 и 12."},{"role":"assistant","content":"Среднее равно (4+8+12)/3 = 8."}]}
+{"id":20,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько будет 2 в степени 5?"},{"role":"assistant","content":"2 в степени 5 равно 32."}]}
+{"id":121,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Реши 7*9."},{"role":"assistant","content":"63."}]}
+{"id":122,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди 15 процентов от 200."},{"role":"assistant","content":"30."}]}
+{"id":123,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько будет 9+14?"},{"role":"assistant","content":"23."}]}
+{"id":124,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Реши x-3=10."},{"role":"assistant","content":"x = 13."}]}
+{"id":125,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Периметр квадрата со стороной 5?"},{"role":"assistant","content":"20."}]}
+{"id":191,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько будет 18/3?"},{"role":"assistant","content":"6."}]}
+{"id":192,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди 10 процентов от 80."},{"role":"assistant","content":"8."}]}
+{"id":193,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Реши 5x=45."},{"role":"assistant","content":"x = 9."}]}
+{"id":194,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Площадь квадрата со стороной 6?"},{"role":"assistant","content":"36."}]}
+{"id":195,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сравни 2/5 и 1/2."},{"role":"assistant","content":"1/2 больше."}]}
+{"id":261,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сколько будет 11*11?"},{"role":"assistant","content":"121."}]}
+{"id":262,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Найди 25 процентов от 400."},{"role":"assistant","content":"100."}]}
+{"id":263,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Реши x+9=20."},{"role":"assistant","content":"x = 11."}]}
+{"id":264,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Площадь прямоугольника 3 на 7?"},{"role":"assistant","content":"21."}]}
+{"id":265,"route":["math"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Сравни 3/4 и 2/3."},{"role":"assistant","content":"3/4 больше."}]}

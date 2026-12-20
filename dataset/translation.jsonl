@@ -1,0 +1,25 @@
+{"id":31,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи на английский: доброе утро."},{"role":"assistant","content":"Good morning."}]}
+{"id":32,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи на русский: thank you."},{"role":"assistant","content":"Спасибо."}]}
+{"id":33,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Как сказать спасибо по-французски?"},{"role":"assistant","content":"Merci."}]}
+{"id":34,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: I am ready."},{"role":"assistant","content":"Я готов."}]}
+{"id":35,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи на английский: пожалуйста."},{"role":"assistant","content":"Please."}]}
+{"id":36,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Что значит hello?"},{"role":"assistant","content":"Это приветствие, аналог привет."}]}
+{"id":37,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: хорошей работы."},{"role":"assistant","content":"Good work."}]}
+{"id":38,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Как по-немецки спасибо?"},{"role":"assistant","content":"Danke."}]}
+{"id":39,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: see you later."},{"role":"assistant","content":"Увидимся позже."}]}
+{"id":40,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи на испанский: привет."},{"role":"assistant","content":"Hola."}]}
+{"id":131,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: до встречи."},{"role":"assistant","content":"See you."}]}
+{"id":132,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: я согласен."},{"role":"assistant","content":"I agree."}]}
+{"id":133,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Как по-английски пожалуйста?"},{"role":"assistant","content":"Please."}]}
+{"id":134,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: это важно."},{"role":"assistant","content":"This is important."}]}
+{"id":135,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи на русский: good luck."},{"role":"assistant","content":"Удачи."}]}
+{"id":201,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: я готов помочь."},{"role":"assistant","content":"I am ready to help."}]}
+{"id":202,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: это ошибка."},{"role":"assistant","content":"This is an error."}]}
+{"id":203,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Как по-английски удачи?"},{"role":"assistant","content":"Good luck."}]}
+{"id":204,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: мне нужно время."},{"role":"assistant","content":"I need time."}]}
+{"id":205,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи на русский: no problem."},{"role":"assistant","content":"Без проблем."}]}
+{"id":271,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: я не уверен."},{"role":"assistant","content":"I am not sure."}]}
+{"id":272,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: подожди минуту."},{"role":"assistant","content":"Wait a minute."}]}
+{"id":273,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Как по-английски добрый вечер?"},{"role":"assistant","content":"Good evening."}]}
+{"id":274,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи: всё готово."},{"role":"assistant","content":"Everything is ready."}]}
+{"id":275,"route":["translation"],"messages":[{"role":"system","content":"Ты MoE-ассистент."},{"role":"user","content":"Переведи на русский: well done."},{"role":"assistant","content":"Отлично сделано."}]}
