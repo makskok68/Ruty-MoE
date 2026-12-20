@@ -82,15 +82,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--artifacts", default=str(DEFAULT_ARTIFACTS))
     sub = parser.add_subparsers(dest="command", required=True)
-<<<<<<< HEAD
-    sub.add_parser("train", help="train 8 experts separately -> artifacts/")
-    sub.add_parser("convert", help="convert map + experts into single moe_model.json")
-    sub.add_parser("router", help="train learned router -> artifacts/moe_model.json")
-=======
 
     sub.add_parser("train", help="joint training: 20 experts + router -> moe_model.json")
 
->>>>>>> e70e4eb (Active work)
     run_p = sub.add_parser("run", help="generation demo")
     run_p.add_argument("--prompt", help="single prompt to generate from")
     run_p.add_argument("--steps", type=int, default=8)
@@ -112,18 +106,7 @@ def main():
     args = parser.parse_args()
 
     if args.command == "train":
-<<<<<<< HEAD
-        from python.train.train_experts import main as train_main
-        train_main(args.artifacts)
-    elif args.command == "convert":
-        from python.train.convert_to_single import main as convert_main
-        convert_main(args.artifacts)
-    elif args.command == "router":
-        from python.train.train_router import main as router_main
-        router_main(args.artifacts)
-=======
         cmd_train(args)
->>>>>>> e70e4eb (Active work)
     elif args.command == "run":
         cmd_run(args)
 
