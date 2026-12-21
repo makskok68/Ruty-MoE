@@ -93,20 +93,22 @@ class RutyMoEModel:
         )
 
     def _init_context(self, prompt_ids: List[int]) -> Tuple[List[int], List[int]]:
-        if self.user_context_len > 0:
-            if len(prompt_ids) >= self.user_context_len:
-                user_ctx = list(prompt_ids[-self.user_context_len :])
-            else:
-                user_ctx = [BOS_ID] * (self.user_context_len - len(prompt_ids)) + list(prompt_ids)
-            resp_ctx = [BOS_ID] * self.resp_context_len
-            return user_ctx, resp_ctx
-
-        # Обратная совместимость со старым окном context_len=3
-        if len(prompt_ids) >= self.resp_context_len:
-            resp_ctx = list(prompt_ids[-self.resp_context_len :])
+        # ЖЕСТКОЕ ограничение: длина контекста ДОЛЖНА совпадать с размером матрицы P в весах.
+        # Ошибка (4,20) vs (15,20) говорит о том, что модель обучалась с context_len=4.
+        target_len = self.context_len
+        
+        if len(prompt_ids) >= target_len:
+            # Если промпт длинный, берем только последние target_len токенов (скользящее окно)
+            ctx = list(prompt_ids[-target_len:])
         else:
-            resp_ctx = [BOS_ID] * (self.resp_context_len - len(prompt_ids)) + list(prompt_ids)
-        return [], resp_ctx
+            # Если короткий, дополняем <bos> слева до нужной длины
+            pad_len = target_len - len(prompt_ids)
+            ctx = [BOS_ID] * pad_len + list(prompt_ids)
+            
+        # Возвращаем пустой user_ctx, а весь рабочий контекст кладем в resp_ctx.
+        # В цикле generate() будет делаться ctx = user_ctx + resp_ctx, 
+        # а затем resp_ctx = resp_ctx[1:] + [next_id], что идеально сохранит длину target_len.
+        return [], ctx
 
     def generate(
         self,

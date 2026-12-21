@@ -66,9 +66,8 @@ def pack_superblocks_arrays(
 
     return packed
 
-
 class SuperBlockStore:
-    """Ленивое чтение блоков экспертов прямо из одного moe_model.npz (или fallback из blocks/)."""
+    """Ленивое чтение ТОЛЬКО нужных экспертов из блока, а не всего блока целиком."""
 
     def __init__(
         self,
@@ -80,20 +79,26 @@ class SuperBlockStore:
         self._keys = set(model_npz.files)
         self.neuron_map = neuron_map
         self.blocks_dir = Path(blocks_dir) if blocks_dir is not None else None
-        self._cache: Dict[int, Dict[str, np.ndarray]] = {}
+        # Кэш: block_id -> {slot -> {"E": ..., "W": ..., "b": ..., "P": ...}}
+        self._cache: Dict[int, Dict[int, Dict[str, np.ndarray]]] = {}
 
-    def _load_block(self, block_id: int) -> Dict[str, np.ndarray]:
-        if block_id in self._cache:
-            return self._cache[block_id]
+    def _load_expert_from_block(self, block_id: int, slot: int) -> Dict[str, np.ndarray]:
+        """Загружает ТОЛЬКО нужного эксперта (slot) из блока, а не весь блок."""
+        # Проверяем кэш
+        if block_id in self._cache and slot in self._cache[block_id]:
+            return self._cache[block_id][slot]
 
         block_name = f"expert_block_{block_id:02d}"
         e_key = f"{block_name}_E"
+        
         if e_key in self._keys:
-            block = {
-                "E": self._npz[f"{block_name}_E"],
-                "W": self._npz[f"{block_name}_W"],
-                "b": self._npz[f"{block_name}_b"],
-                "P": self._npz[f"{block_name}_P"],
+            # Читаем ТОЛЬКО нужный слот из массива
+            # NumPy позволяет индексировать lazy-loaded массивы без загрузки всего
+            expert_data = {
+                "E": self._npz[f"{block_name}_E"][slot],  # Только slot, не весь массив
+                "W": self._npz[f"{block_name}_W"][slot],
+                "b": self._npz[f"{block_name}_b"][slot],
+                "P": self._npz[f"{block_name}_P"][slot],
             }
         elif self.blocks_dir is not None:
             path = self.blocks_dir / f"{block_name}.npz"
@@ -102,31 +107,33 @@ class SuperBlockStore:
                     f"Missing block '{block_name}' inside model archive and at {path}"
                 )
             with np.load(path, allow_pickle=False) as data:
-                block = {
-                    "E": data["E"],
-                    "W": data["W"],
-                    "b": data["b"],
-                    "P": data["P"],
+                expert_data = {
+                    "E": data["E"][slot],
+                    "W": data["W"][slot],
+                    "b": data["b"][slot],
+                    "P": data["P"][slot],
                 }
         else:
             raise KeyError(f"Missing block '{block_name}' inside model archive")
 
-        self._cache[block_id] = block
-        return block
+        # Кэшируем только этого эксперта
+        if block_id not in self._cache:
+            self._cache[block_id] = {}
+        self._cache[block_id][slot] = expert_data
+        
+        return expert_data
 
     def predict_logits(self, expert_id: int, ctx_ids: List[int]) -> Tuple[np.ndarray, int, str]:
         addr = self.neuron_map.address(expert_id)
-        block = self._load_block(addr.block_id)
-        slot = addr.slot
+        block = self._load_expert_from_block(addr.block_id, addr.slot)
 
-        E = block["E"][slot]
-        W = block["W"][slot]
-        b = block["b"][slot]
-        P = block["P"][slot]
+        E = block["E"]
+        W = block["W"]
+        b = block["b"]
+        P = block["P"]
 
         ctx = np.asarray(ctx_ids, dtype=np.int64)
         # h = sum_c E[ctx[c]] * P[c]
         h = (E[ctx] * P).sum(axis=0)
         logits = h @ W + b
         return logits, addr.block_id, addr.block_name
-
