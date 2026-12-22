@@ -1,16 +1,36 @@
 from __future__ import annotations
 
 import argparse
+
 from python.moe.model import RutyMoEModel
-from python.train.pipeline import run_training
+from python.train.pipeline import (
+    run_training,
+    train_router_only,
+    build_model_from_checkpoints,
+)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ruty-MoE CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("train", help="Train experts and router into single artifacts/moe_model.npz")
+    # === Обучение ===
+    sub.add_parser(
+        "train",
+        help="Полный цикл: обучение экспертов -> сборка блоков -> роутер -> moe_model.npz",
+    )
 
+    sub.add_parser(
+        "train-router",
+        help="Обучить только роутер (если эксперты уже обучены)",
+    )
+
+    sub.add_parser(
+        "build-model",
+        help="Собрать moe_model.npz из уже готовых чекпоинтов экспертов",
+    )
+
+    # === Инференс ===
     run_p = sub.add_parser("run", help="Run inference from artifacts/moe_model.npz")
     run_p.add_argument("--prompt", type=str, required=True)
     run_p.add_argument("--steps", type=int, default=32)
@@ -23,10 +43,21 @@ def main() -> None:
     run_p.add_argument("--sample", nargs="?", const=1, type=int, default=0)
 
     args = parser.parse_args()
+
+    # === Обработка команд обучения ===
     if args.cmd == "train":
         run_training()
         return
 
+    if args.cmd == "train-router":
+        train_router_only()
+        return
+
+    if args.cmd == "build-model":
+        build_model_from_checkpoints()
+        return
+
+    # === Инференс ===
     model = RutyMoEModel()
     try:
         n_samples = int(args.sample or 0)
@@ -64,4 +95,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
