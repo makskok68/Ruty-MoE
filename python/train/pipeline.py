@@ -1,10 +1,10 @@
 from __future__ import annotations
-import json
 import time
 from pathlib import Path
 from typing import Dict, List
 import numpy as np
-from python.core.dictionary import WORDS_PER_DICT_BLOCK, DictionaryMap, pack_dictionary_blocks
+from python.core.binary import save_binary
+from python.core.dictionary import DictionaryMap
 from python.core.schema import (
     EXPERTS_PER_BLOCK,
     MODEL_FORMAT,
@@ -25,12 +25,9 @@ from python.train.blocks import assemble_superblocks
 ROOT = Path(__file__).resolve().parents[2]
 DATASET_DIR = ROOT / "dataset"
 ARTIFACTS_DIR = ROOT / "artifacts"
-MODEL_PATH = ARTIFACTS_DIR / "moe_model.npz"
+MODEL_PATH = ARTIFACTS_DIR / "moe_model.ruty"
 
 EXPERTS_DIR = ARTIFACTS_DIR / "experts"
-BLOCKS_DIR = ARTIFACTS_DIR / "blocks"
-BLOCKS_EXPERTS_DIR = BLOCKS_DIR / "experts"
-BLOCKS_DICT_DIR = BLOCKS_DIR / "dictionary"
 
 MAX_VOCAB = 25600
 MIN_FREQ = 1
@@ -40,7 +37,7 @@ LR = 0.5
 
 
 def _ensure_dirs() -> None:
-    for d in (ARTIFACTS_DIR, EXPERTS_DIR, BLOCKS_EXPERTS_DIR, BLOCKS_DICT_DIR):
+    for d in (ARTIFACTS_DIR, EXPERTS_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -80,19 +77,17 @@ def _save_final_model(
     neuron_map: NeuronMap,
     vocab_size: int,
     block_arrays: Dict[str, np.ndarray],
-    dict_arrays: Dict[str, np.ndarray],
     dict_map: DictionaryMap,
     router_W: np.ndarray,
     router_b: np.ndarray,
     tokenizer_state: dict,
 ) -> None:
-    """Сохраняет финальный moe_model.npz."""
-    archive: Dict[str, np.ndarray] = {
+    """Сохраняет финальную модель в единый moe_model.ruty."""
+    arrays: Dict[str, np.ndarray] = {
         "router_W": router_W.astype(np.float32),
         "router_b": router_b.astype(np.float32),
     }
-    archive.update(block_arrays)
-    archive.update(dict_arrays)
+    arrays.update(block_arrays)
 
     metadata = {
         "model_name": MODEL_NAME,
@@ -109,8 +104,7 @@ def _save_final_model(
         "dictionary_map": dict_map.to_dict(),
         "tokenizer": tokenizer_state,
     }
-    archive["metadata_json"] = np.array(json.dumps(metadata, ensure_ascii=False))
-    np.savez_compressed(MODEL_PATH, **archive)
+    save_binary(MODEL_PATH, arrays, metadata)
 
     size_mb = MODEL_PATH.stat().st_size / (1024 * 1024)
     print(
@@ -142,7 +136,7 @@ def run_training() -> None:
 
     print("\nTraining experts...")
     for expert_id, name in enumerate(expert_names):
-        checkpoint_path = EXPERTS_DIR / f"expert_checkpoint_{expert_id:02d}.npz"
+        checkpoint_path = EXPERTS_DIR / f"expert_checkpoint_{expert_id:02d}.ruty"
         train_single_expert(
             expert_id=expert_id,
             name=name,
@@ -165,11 +159,9 @@ def run_training() -> None:
     block_arrays = assemble_superblocks(
         expert_names=expert_names,
         neuron_map=neuron_map,
-        vocab_size=vocab_size,
         hidden_dim=HIDDEN_DIM,
         context_len=TOTAL_CONTEXT_LEN,
         experts_dir=EXPERTS_DIR,
-        blocks_output_dir=BLOCKS_DIR,
     )
 
     print("\nTraining router...")
@@ -179,24 +171,14 @@ def run_training() -> None:
         expert_names=expert_names,
     )
 
-    print("\nPacking dictionary blocks...")
-    dict_arrays, dict_map = pack_dictionary_blocks(
-        tokenizer.vocab,
-        words_per_block=WORDS_PER_DICT_BLOCK,
-    )
-    for block_id in range(dict_map.num_blocks()):
-        block_name = dict_map.block_name(block_id)
-        block_path = BLOCKS_DICT_DIR / f"{block_name}.npz"
-        np.savez_compressed(block_path, words=dict_arrays[block_name])
-        print(f"  [dict] Saved {block_path}")
+    dict_map = DictionaryMap(vocab_size=vocab_size)
 
-    print("\nAssembling final moe_model.npz...")
+    print("\nAssembling final moe_model.ruty...")
     _save_final_model(
         expert_names=expert_names,
         neuron_map=neuron_map,
         vocab_size=vocab_size,
         block_arrays=block_arrays,
-        dict_arrays=dict_arrays,
         dict_map=dict_map,
         router_W=router_W,
         router_b=router_b,
@@ -217,8 +199,15 @@ def train_router_only() -> None:
         expert_names=expert_names,
     )
 
-    router_path = ARTIFACTS_DIR / "router.npz"
-    np.savez_compressed(router_path, router_W=router_W, router_b=router_b)
+    router_path = ARTIFACTS_DIR / "router.ruty"
+    save_binary(
+        router_path,
+        {
+            "router_W": router_W.astype(np.float32),
+            "router_b": router_b.astype(np.float32),
+        },
+        {"vocab_size": len(tokenizer.vocab), "expert_names": expert_names},
+    )
     print(f"Saved router to {router_path}")
 
 
@@ -234,11 +223,9 @@ def build_model_from_checkpoints() -> None:
     block_arrays = assemble_superblocks(
         expert_names=expert_names,
         neuron_map=neuron_map,
-        vocab_size=vocab_size,
         hidden_dim=HIDDEN_DIM,
         context_len=TOTAL_CONTEXT_LEN,
         experts_dir=EXPERTS_DIR,
-        blocks_output_dir=BLOCKS_DIR,
     )
 
     print("\nTraining router...")
@@ -248,24 +235,14 @@ def build_model_from_checkpoints() -> None:
         expert_names=expert_names,
     )
 
-    print("\nPacking dictionary blocks...")
-    dict_arrays, dict_map = pack_dictionary_blocks(
-        tokenizer.vocab,
-        words_per_block=WORDS_PER_DICT_BLOCK,
-    )
-    for block_id in range(dict_map.num_blocks()):
-        block_name = dict_map.block_name(block_id)
-        block_path = BLOCKS_DICT_DIR / f"{block_name}.npz"
-        np.savez_compressed(block_path, words=dict_arrays[block_name])
-        print(f"  [dict] Saved {block_path}")
+    dict_map = DictionaryMap(vocab_size=vocab_size)
 
-    print("\nAssembling final moe_model.npz...")
+    print("\nAssembling final moe_model.ruty...")
     _save_final_model(
         expert_names=expert_names,
         neuron_map=neuron_map,
         vocab_size=vocab_size,
         block_arrays=block_arrays,
-        dict_arrays=dict_arrays,
         dict_map=dict_map,
         router_W=router_W,
         router_b=router_b,

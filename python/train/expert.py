@@ -6,33 +6,53 @@ from pathlib import Path
 from typing import List
 import numpy as np
 from python.core.tokenizer import Tokenizer
+from python.core.binary import save_binary, BinaryModelReader, is_binary_file
 from python.train.data_utils import build_pairs
 
 
 def save_expert_checkpoint(expert_id: int, name: str, expert_data: dict, path: Path) -> None:
     """Сохраняет компактного эксперта: веса только для виденного локального vocab."""
-    archive = {
-        "local_ids": np.asarray(expert_data["local_ids"], dtype=np.int32),
-        "E": expert_data["E"],
-        "W": expert_data["W"],
-        "b": expert_data["b"],
-        "P": expert_data["P"],
-        "meta": np.array(json.dumps({
-            "expert_id": expert_id,
-            "name": name,
-        }, ensure_ascii=False)),
-    }
-    np.savez_compressed(path, **archive)
+    save_binary(
+        path,
+        {
+            "local_ids": np.asarray(expert_data["local_ids"], dtype=np.int32),
+            "E": expert_data["E"],
+            "W": expert_data["W"],
+            "b": expert_data["b"],
+            "P": expert_data["P"],
+        },
+        {"expert_id": expert_id, "name": name},
+    )
 
 
 def load_expert_checkpoint(path: Path) -> dict:
-    """Лениво загружает компактного эксперта из чекпоинта."""
+    """Загружает компактного эксперта из бинарного чекпоинта или старого npz."""
+    if is_binary_file(path):
+        reader = BinaryModelReader(path)
+        meta = reader.metadata
+        result = {
+            "name": meta["name"],
+            "expert_id": meta["expert_id"],
+            "local_ids": np.array(reader["local_ids"]),
+            "E": np.array(reader["E"]),
+            "W": np.array(reader["W"]),
+            "b": np.array(reader["b"]),
+            "P": np.array(reader["P"]),
+        }
+        reader.close()
+        return result
+
     with np.load(path, allow_pickle=False) as data:
         meta = json.loads(str(data["meta"].item()))
+        local_ids = (
+            data["local_ids"]
+            if "local_ids" in data.files
+            else np.arange(data["E"].shape[0], dtype=np.int32)
+        )
         return {
             "name": meta["name"],
             "expert_id": meta["expert_id"],
-            "local_ids": data["local_ids"],
+            "local_ids": local_ids,
             "E": data["E"],
             "W": data["W"],
             "b": data["b"],
