@@ -44,7 +44,10 @@ def _ensure_dirs() -> None:
 def _load_and_tokenize() -> tuple:
     """Загружает датасет и строит общий токенизатор."""
     print("Loading examples...")
-    examples, expert_names = load_dataset(DATASET_DIR)
+    bundle = load_dataset(DATASET_DIR)
+    examples = bundle.examples
+    expert_names = bundle.expert_names
+    print(f"Themes: {len(bundle.themes)} | experts: {len(expert_names)}")
 
     all_texts: List[str] = []
     for ex in examples:
@@ -57,7 +60,7 @@ def _load_and_tokenize() -> tuple:
     tokenizer = Tokenizer()
     tokenizer.fit(all_texts, max_vocab=MAX_VOCAB, min_freq=MIN_FREQ)
     print(f"\nShared tokenizer vocab: {len(tokenizer.vocab)} (cap={MAX_VOCAB}, min_freq={MIN_FREQ})")
-    return examples, expert_names, tokenizer
+    return examples, expert_names, tokenizer, bundle.themes
 
 
 def _group_by_expert(examples: List[dict], expert_names: List[str]) -> Dict[str, List[dict]]:
@@ -81,6 +84,7 @@ def _save_final_model(
     router_W: np.ndarray,
     router_b: np.ndarray,
     tokenizer_state: dict,
+    themes: Dict[str, List[str]] | None = None,
 ) -> None:
     """Сохраняет финальную модель в единый moe_model.ruty."""
     arrays: Dict[str, np.ndarray] = {
@@ -104,6 +108,8 @@ def _save_final_model(
         "dictionary_map": dict_map.to_dict(),
         "tokenizer": tokenizer_state,
     }
+    if themes is not None:
+        metadata["themes"] = themes
     save_binary(MODEL_PATH, arrays, metadata)
 
     size_mb = MODEL_PATH.stat().st_size / (1024 * 1024)
@@ -119,7 +125,7 @@ def run_training() -> None:
     t_total = time.perf_counter()
     _ensure_dirs()
 
-    examples, expert_names, tokenizer = _load_and_tokenize()
+    examples, expert_names, tokenizer, themes = _load_and_tokenize()
     vocab_size = len(tokenizer.vocab)
 
     epochs = 40 if len(examples) > 2000 else 230
@@ -183,6 +189,7 @@ def run_training() -> None:
         router_W=router_W,
         router_b=router_b,
         tokenizer_state=tokenizer.get_state(),
+        themes=themes,
     )
     print(f"Total training time: {time.perf_counter() - t_total:.2f}s")
 
@@ -190,7 +197,7 @@ def run_training() -> None:
 def train_router_only() -> None:
     """API: обучает только роутер на готовых данных."""
     _ensure_dirs()
-    examples, expert_names, tokenizer = _load_and_tokenize()
+    examples, expert_names, tokenizer, themes = _load_and_tokenize()
 
     print("Training router...")
     router_W, router_b = train_router(
@@ -214,7 +221,7 @@ def train_router_only() -> None:
 def build_model_from_checkpoints() -> None:
     """API: собирает финальную модель из уже обученных чекпоинтов экспертов."""
     _ensure_dirs()
-    examples, expert_names, tokenizer = _load_and_tokenize()
+    examples, expert_names, tokenizer, themes = _load_and_tokenize()
     vocab_size = len(tokenizer.vocab)
 
     neuron_map = NeuronMap(expert_names, experts_per_block=EXPERTS_PER_BLOCK)
@@ -247,4 +254,5 @@ def build_model_from_checkpoints() -> None:
         router_W=router_W,
         router_b=router_b,
         tokenizer_state=tokenizer.get_state(),
+        themes=themes,
     )
