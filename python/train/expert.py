@@ -10,8 +10,9 @@ from python.train.data_utils import build_pairs
 
 
 def save_expert_checkpoint(expert_id: int, name: str, expert_data: dict, path: Path) -> None:
-    """Сохраняет обученного эксперта в отдельный чекпоинт."""
+    """Сохраняет компактного эксперта: веса только для виденного локального vocab."""
     archive = {
+        "local_ids": np.asarray(expert_data["local_ids"], dtype=np.int32),
         "E": expert_data["E"],
         "W": expert_data["W"],
         "b": expert_data["b"],
@@ -25,12 +26,13 @@ def save_expert_checkpoint(expert_id: int, name: str, expert_data: dict, path: P
 
 
 def load_expert_checkpoint(path: Path) -> dict:
-    """Лениво загружает эксперта из чекпоинта."""
+    """Лениво загружает компактного эксперта из чекпоинта."""
     with np.load(path, allow_pickle=False) as data:
         meta = json.loads(str(data["meta"].item()))
         return {
             "name": meta["name"],
             "expert_id": meta["expert_id"],
+            "local_ids": data["local_ids"],
             "E": data["E"],
             "W": data["W"],
             "b": data["b"],
@@ -62,9 +64,6 @@ def train_single_expert(
         examples, tokenizer, user_ctx_len, resp_ctx_len
     )
 
-    E_full = np.zeros((vocab_size, hidden_dim), dtype=np.float32)
-    W_full = np.zeros((hidden_dim, vocab_size), dtype=np.float32)
-    b_full = np.full((vocab_size,), -1e4, dtype=np.float32)
     P = np.ones((ctx_len, hidden_dim), dtype=np.float32) / float(max(ctx_len, 1))
 
     if len(y_full) == 0:
@@ -174,14 +173,15 @@ def train_single_expert(
         f"best_loss={best_loss:.4f}"
     )
 
-    local_idx = np.asarray(local_ids, dtype=np.int64)
-    E_full[local_idx] = E_loc
-    W_full[:, local_idx] = W_loc
-    b_full[local_idx] = b_loc
-    b_full[~np.isin(np.arange(vocab_size), target_global_ids)] = -1e4
-
-    expert_data = {"name": name, "E": E_full, "W": W_full, "b": b_full, "P": P}
+    expert_data = {
+        "name": name,
+        "local_ids": np.asarray(local_ids, dtype=np.int32),
+        "E": E_loc,
+        "W": W_loc,
+        "b": b_loc,
+        "P": P,
+    }
     save_expert_checkpoint(expert_id, name, expert_data, checkpoint_path)
-    print(f"  [checkpoint] Saved to {checkpoint_path}")
+    print(f"  [checkpoint] Saved to {checkpoint_path} (local_vocab={len(local_ids)}/{vocab_size})")
 
     return {"name": name, "expert_id": expert_id}

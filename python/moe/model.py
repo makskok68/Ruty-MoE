@@ -73,6 +73,7 @@ class RutyMoEModel:
             self._npz,
             self.neuron_map,
             blocks_dir=self.model_path.parent / "blocks",
+            vocab_size=self.vocab_size,
         )
 
         dict_map = DictionaryMap.from_dict(self.meta["dictionary_map"])
@@ -81,9 +82,14 @@ class RutyMoEModel:
             dict_map,
             dict_dir=self.model_path.parent / "dictionary",
         )
-        self.vocab: List[str] = self.dict_store.load_all_words()
-        self.tokenizer = Tokenizer()
-        self.tokenizer.set_vocab(self.vocab)
+        tok_state = self.meta.get("tokenizer")
+        if tok_state:
+            self.tokenizer = Tokenizer.from_state(tok_state)
+            self.vocab: List[str] = list(self.tokenizer.vocab)
+        else:
+            self.vocab = self.dict_store.load_all_words()
+            self.tokenizer = Tokenizer()
+            self.tokenizer.set_vocab(self.vocab)
 
         self.router = LinearRouter(
             W=self._npz["router_W"],
