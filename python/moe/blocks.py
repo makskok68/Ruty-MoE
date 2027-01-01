@@ -12,10 +12,9 @@ from python.core.schema import NeuronMap
 class SuperBlockStore:
     """Ленивое чтение экспертов из блоков.
 
-    Новые блоки лежат на диске как каталог .npy-файлов и открываются через
-    mmap: обращение к slot даёт view нужного эксперта, без загрузки блока
-    целиком в память. Старые dense-блоки внутри moe_model.npz также
-    поддерживаются.
+    Компактные блоки могут лежать в едином бинарном файле модели или в
+    каталоге .npy-файлов; оба варианта читаются через mmap и отдают view
+    нужного slot. Старые dense-блоки внутри moe_model.npz поддерживаются.
     """
 
     def __init__(
@@ -38,27 +37,38 @@ class SuperBlockStore:
         elif "metadata_json" in self._keys:
             meta = json.loads(str(self._npz["metadata_json"].item()))
             self.vocab_size = int(meta.get("vocab_size", 0))
+        elif hasattr(self._npz, "metadata"):
+            self.vocab_size = int(self._npz.metadata.get("vocab_size", 0))
         else:
             self.vocab_size = None
 
     def _load_block_mm(self, block_id: int, block_name: str) -> Optional[Dict[str, np.ndarray]]:
         if block_id in self._block_mm:
             return self._block_mm[block_id]
-        if self.blocks_dir is None:
-            return None
-        block_dir = self.blocks_dir / block_name
-        if not block_dir.is_dir():
-            return None
+
         names = ("E", "W", "b", "P", "local_ids", "local_counts")
-        if not all((block_dir / f"{name}.npy").exists() for name in names):
+        mm: Optional[Dict[str, np.ndarray]] = None
+
+        if self.blocks_dir is not None:
+            block_dir = self.blocks_dir / block_name
+            if block_dir.is_dir() and all((block_dir / f"{name}.npy").exists() for name in names):
+                mm = {name: np.load(block_dir / f"{name}.npy", mmap_mode="r") for name in names}
+
+        if mm is None and all(f"{block_name}_{name}" in self._keys for name in names):
+            mm = {name: self._npz[f"{block_name}_{name}"] for name in names}
+
+        if mm is None:
             return None
-        mm = {name: np.load(block_dir / f"{name}.npy", mmap_mode="r") for name in names}
+
         self._block_mm[block_id] = mm
         if self.vocab_size is None:
-            meta_path = block_dir / "meta.json"
-            if meta_path.exists():
-                meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                self.vocab_size = int(meta["vocab_size"])
+            if hasattr(self._npz, "metadata"):
+                self.vocab_size = int(self._npz.metadata.get("vocab_size", 0))
+            elif self.blocks_dir is not None:
+                meta_path = self.blocks_dir / block_name / "meta.json"
+                if meta_path.exists():
+                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    self.vocab_size = int(meta["vocab_size"])
         return mm
 
     def _load_expert_from_block(self, block_id: int, slot: int) -> Dict[str, np.ndarray]:

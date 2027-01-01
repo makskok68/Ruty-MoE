@@ -6,6 +6,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+from python.core.binary import BinaryModelReader, is_binary_file
 from python.core.dictionary import DictionaryBlockStore, DictionaryMap
 from python.core.schema import NeuronMap
 from python.core.tokenizer import BOS_ID, EOS_ID, UNK_ID, Tokenizer
@@ -14,7 +15,7 @@ from python.moe.router import LinearRouter
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS_DIR = ROOT / "artifacts"
-MODEL_PATH = ARTIFACTS_DIR / "moe_model.npz"
+MODEL_PATH = ARTIFACTS_DIR / "moe_model.ruty"
 
 
 def _softmax(x: np.ndarray) -> np.ndarray:
@@ -60,8 +61,17 @@ def _sample_from_probs(
 class RutyMoEModel:
     def __init__(self, model_path: Path = MODEL_PATH) -> None:
         self.model_path = Path(model_path)
-        self._npz = np.load(self.model_path, allow_pickle=False)
-        self.meta: dict = json.loads(str(self._npz["metadata_json"].item()))
+        if not self.model_path.exists() and self.model_path.suffix == ".ruty":
+            legacy_path = self.model_path.with_suffix(".npz")
+            if legacy_path.exists():
+                self.model_path = legacy_path
+
+        if is_binary_file(self.model_path):
+            self._npz = BinaryModelReader(self.model_path)
+            self.meta: dict = self._npz.metadata
+        else:
+            self._npz = np.load(self.model_path, allow_pickle=False)
+            self.meta = json.loads(str(self._npz["metadata_json"].item()))
 
         self.vocab_size = int(self.meta["vocab_size"])
         self.context_len = int(self.meta.get("context_len", 3))

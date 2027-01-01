@@ -31,7 +31,7 @@ def main() -> None:
     )
 
     # === Инференс ===
-    run_p = sub.add_parser("run", help="Run inference from artifacts/moe_model.npz")
+    run_p = sub.add_parser("run", help="Run inference from artifacts/moe_model.ruty")
     run_p.add_argument("--prompt", type=str, required=True)
     run_p.add_argument("--steps", type=int, default=32)
     run_p.add_argument("--top-k", type=int, default=2)
