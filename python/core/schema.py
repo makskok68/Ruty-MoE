@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List
 
-MODEL_NAME = "Ruty T:MoE Nano Experimental:V3"
-MODEL_VERSION = 3
-MODEL_FORMAT = "ruty-moe-binary-v1"
+MODEL_NAME = "Ruty T:MoE Nano Experimental:V4"
+MODEL_VERSION = 4
+MODEL_FORMAT = "ruty-moe-theme-v1"
 BLOCK_FORMAT = "ruty-expert-block-v1"
 EXPERTS_PER_BLOCK = 16
 

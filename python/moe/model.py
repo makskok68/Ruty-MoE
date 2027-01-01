@@ -12,6 +12,7 @@ from python.core.schema import NeuronMap
 from python.core.tokenizer import BOS_ID, EOS_ID, UNK_ID, Tokenizer
 from python.moe.blocks import SuperBlockStore
 from python.moe.router import LinearRouter
+from python.moe.theme import ThemeRouterEngine
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS_DIR = ROOT / "artifacts"
@@ -101,12 +102,23 @@ class RutyMoEModel:
             self.tokenizer = Tokenizer()
             self.tokenizer.set_vocab(self.vocab)
 
-        self.router = LinearRouter(
-            W=self._npz["router_W"],
-            b=self._npz["router_b"],
-            expert_names=self.neuron_map.expert_names,
-            tokenizer=self.tokenizer,
-        )
+        if self.meta.get("theme_blocks"):
+            self.theme_engine = ThemeRouterEngine(
+                self._npz,
+                self.meta,
+                self.neuron_map,
+                self.tokenizer,
+                self.blocks,
+            )
+            self.router = None
+        else:
+            self.theme_engine = None
+            self.router = LinearRouter(
+                W=self._npz["router_W"],
+                b=self._npz["router_b"],
+                expert_names=self.neuron_map.expert_names,
+                tokenizer=self.tokenizer,
+            )
 
     def _init_context(self, prompt_ids: List[int]) -> Tuple[List[int], List[int]]:
         # ЖЕСТКОЕ ограничение: длина контекста ДОЛЖНА совпадать с размером матрицы P в весах.
@@ -138,16 +150,20 @@ class RutyMoEModel:
         show_route: bool = False,
         debug: bool = False,
         seed: Optional[int] = None,
+        top_k_blocks: int = 1,
     ) -> str:
         rng = np.random.default_rng(seed)
         prompt_ids = self.tokenizer.encode(prompt)
         user_ctx, resp_ctx = self._init_context(prompt_ids)
 
-        selected = self.router.select_for_message(
-            prompt=prompt,
-            top_k=top_k,
-            temperature=router_temp,
-        )
+        if self.theme_engine is None:
+            selected = self.router.select_for_message(
+                prompt=prompt,
+                top_k=top_k,
+                temperature=router_temp,
+            )
+        else:
+            selected = None
 
         if debug:
             p_toks = [self.vocab[i] if i < len(self.vocab) else "<unk>" for i in prompt_ids]
@@ -170,7 +186,7 @@ class RutyMoEModel:
                 f"router_temp={router_temp} top_k={top_k} top_tokens={top_tokens}"
             )
 
-        if show_route or debug:
+        if (show_route or debug) and selected is not None:
             prefix = "[debug]" if debug else "[route]"
             for eid, name, weight in selected:
                 addr = self.neuron_map.address(eid)
@@ -184,10 +200,30 @@ class RutyMoEModel:
             ctx = user_ctx + resp_ctx
             mix_probs = np.zeros((self.vocab_size,), dtype=np.float32)
 
-            for eid, _name, weight in selected:
-                logits, _bid, _bname = self.blocks.predict_logits(eid, ctx)
-                e_probs = _softmax(logits)
-                mix_probs += float(weight) * e_probs
+            if self.theme_engine is not None:
+                context_text = self.tokenizer.decode(ctx)
+                theme_selected = self.theme_engine.select(
+                    context_text=context_text,
+                    ctx_ids=ctx,
+                    top_k=top_k,
+                    top_k_blocks=top_k_blocks,
+                    router_temp=router_temp,
+                )
+                for item in theme_selected:
+                    mix_probs += float(item.weight) * item.probs
+                if show_route or debug:
+                    prefix = "[debug]" if debug else "[route]"
+                    for item in theme_selected:
+                        print(
+                            f"{prefix} step {step:02d}: {item.name} "
+                            f"confidence={item.confidence:.2f} weight={item.weight:.4f} "
+                            f"block={item.block_name}"
+                        )
+            else:
+                for eid, _name, weight in selected:
+                    logits, _bid, _bname = self.blocks.predict_logits(eid, ctx)
+                    e_probs = _softmax(logits)
+                    mix_probs += float(weight) * e_probs
 
             if sample:
                 next_id, picked_p, top_preview = _sample_from_probs(

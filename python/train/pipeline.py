@@ -17,10 +17,11 @@ from python.core.schema import (
 )
 from python.core.tokenizer import Tokenizer
 from python.data.loader import load_dataset
-from python.moe.router import train_router
+from python.data.themes import ThemeBlockSpec, build_theme_blocks
 from python.train.data_utils import extract_prompt_response
 from python.train.expert import train_single_expert
 from python.train.blocks import assemble_superblocks
+from python.train.theme_router import train_main_router, train_theme_routers
 
 ROOT = Path(__file__).resolve().parents[2]
 DATASET_DIR = ROOT / "dataset"
@@ -85,6 +86,8 @@ def _save_final_model(
     router_b: np.ndarray,
     tokenizer_state: dict,
     themes: Dict[str, List[str]] | None = None,
+    theme_blocks: List[ThemeBlockSpec] | None = None,
+    theme_router_arrays: Dict[str, np.ndarray] | None = None,
 ) -> None:
     """Сохраняет финальную модель в единый moe_model.ruty."""
     arrays: Dict[str, np.ndarray] = {
@@ -92,6 +95,8 @@ def _save_final_model(
         "router_b": router_b.astype(np.float32),
     }
     arrays.update(block_arrays)
+    if theme_router_arrays:
+        arrays.update(theme_router_arrays)
 
     metadata = {
         "model_name": MODEL_NAME,
@@ -110,6 +115,8 @@ def _save_final_model(
     }
     if themes is not None:
         metadata["themes"] = themes
+    if theme_blocks is not None:
+        metadata["theme_blocks"] = [spec.to_dict() for spec in theme_blocks]
     save_binary(MODEL_PATH, arrays, metadata)
 
     size_mb = MODEL_PATH.stat().st_size / (1024 * 1024)
@@ -127,6 +134,7 @@ def run_training() -> None:
 
     examples, expert_names, tokenizer, themes = _load_and_tokenize()
     vocab_size = len(tokenizer.vocab)
+    theme_blocks = build_theme_blocks(themes)
 
     epochs = 40 if len(examples) > 2000 else 230
     repeats = 1 if len(examples) > 2000 else 2
@@ -170,11 +178,18 @@ def run_training() -> None:
         experts_dir=EXPERTS_DIR,
     )
 
-    print("\nTraining router...")
-    router_W, router_b = train_router(
+    print("\nTraining main router...")
+    router_W, router_b = train_main_router(
         examples=examples,
         tokenizer=tokenizer,
-        expert_names=expert_names,
+        theme_blocks=theme_blocks,
+    )
+    print("\nTraining theme routers...")
+    theme_router_arrays = train_theme_routers(
+        examples=examples,
+        tokenizer=tokenizer,
+        theme_blocks=theme_blocks,
+        vocab_size=vocab_size,
     )
 
     dict_map = DictionaryMap(vocab_size=vocab_size)
@@ -190,20 +205,23 @@ def run_training() -> None:
         router_b=router_b,
         tokenizer_state=tokenizer.get_state(),
         themes=themes,
+        theme_blocks=theme_blocks,
+        theme_router_arrays=theme_router_arrays,
     )
     print(f"Total training time: {time.perf_counter() - t_total:.2f}s")
 
 
 def train_router_only() -> None:
-    """API: обучает только роутер на готовых данных."""
+    """API: обучает только главный роутер по Theme Blocks."""
     _ensure_dirs()
     examples, expert_names, tokenizer, themes = _load_and_tokenize()
+    theme_blocks = build_theme_blocks(themes)
 
-    print("Training router...")
-    router_W, router_b = train_router(
+    print("Training main router...")
+    router_W, router_b = train_main_router(
         examples=examples,
         tokenizer=tokenizer,
-        expert_names=expert_names,
+        theme_blocks=theme_blocks,
     )
 
     router_path = ARTIFACTS_DIR / "router.ruty"
@@ -213,7 +231,11 @@ def train_router_only() -> None:
             "router_W": router_W.astype(np.float32),
             "router_b": router_b.astype(np.float32),
         },
-        {"vocab_size": len(tokenizer.vocab), "expert_names": expert_names},
+        {
+            "vocab_size": len(tokenizer.vocab),
+            "expert_names": expert_names,
+            "theme_blocks": [spec.to_dict() for spec in theme_blocks],
+        },
     )
     print(f"Saved router to {router_path}")
 
@@ -223,6 +245,7 @@ def build_model_from_checkpoints() -> None:
     _ensure_dirs()
     examples, expert_names, tokenizer, themes = _load_and_tokenize()
     vocab_size = len(tokenizer.vocab)
+    theme_blocks = build_theme_blocks(themes)
 
     neuron_map = NeuronMap(expert_names, experts_per_block=EXPERTS_PER_BLOCK)
 
@@ -235,11 +258,18 @@ def build_model_from_checkpoints() -> None:
         experts_dir=EXPERTS_DIR,
     )
 
-    print("\nTraining router...")
-    router_W, router_b = train_router(
+    print("\nTraining main router...")
+    router_W, router_b = train_main_router(
         examples=examples,
         tokenizer=tokenizer,
-        expert_names=expert_names,
+        theme_blocks=theme_blocks,
+    )
+    print("\nTraining theme routers...")
+    theme_router_arrays = train_theme_routers(
+        examples=examples,
+        tokenizer=tokenizer,
+        theme_blocks=theme_blocks,
+        vocab_size=vocab_size,
     )
 
     dict_map = DictionaryMap(vocab_size=vocab_size)
@@ -255,4 +285,6 @@ def build_model_from_checkpoints() -> None:
         router_b=router_b,
         tokenizer_state=tokenizer.get_state(),
         themes=themes,
+        theme_blocks=theme_blocks,
+        theme_router_arrays=theme_router_arrays,
     )

@@ -1,7 +1,7 @@
 # main (idea)
 Sorry, not yet. But they're on their way.
 
-**Ruty-MoE (`Ruty T:MoE Nano Experimental:V3`)** — tiny Mixture of Experts on pure NumPy: separately trained compact experts packed into **SuperBlocks** inside a single `moe_model.ruty` binary container with mmap support, a shared **`NeuronMap`** addressing contract, a BPE tokenizer, a context window with learned positional weights, and message-level routing.
+**Ruty-MoE (`Ruty T:MoE Nano Experimental:V4`)** — tiny Mixture of Experts on pure NumPy: separately trained compact experts packed into **SuperBlocks** inside a single `moe_model.ruty` binary container with mmap support, logical **Theme Blocks** with dedicated routers, confidence-based dynamic expert selection, a shared **`NeuronMap`** addressing contract, a BPE tokenizer, a context window with learned positional weights, and message-level routing.
 
 > Модель, которая обучится даже на картошке. Ну или на вашем компьютере
 > это уже как посмотреть -> он считает, что у вас слабенький ноутбук. ✌️
