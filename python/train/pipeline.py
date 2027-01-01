@@ -84,6 +84,7 @@ def _save_final_model(
     dict_map: DictionaryMap,
     router_W: np.ndarray,
     router_b: np.ndarray,
+    tokenizer_state: dict,
 ) -> None:
     """Сохраняет финальный moe_model.npz."""
     archive: Dict[str, np.ndarray] = {
@@ -106,6 +107,7 @@ def _save_final_model(
         "expert_names": expert_names,
         "neuron_map": neuron_map.to_dict(),
         "dictionary_map": dict_map.to_dict(),
+        "tokenizer": tokenizer_state,
     }
     archive["metadata_json"] = np.array(json.dumps(metadata, ensure_ascii=False))
     np.savez_compressed(MODEL_PATH, **archive)
@@ -167,7 +169,7 @@ def run_training() -> None:
         hidden_dim=HIDDEN_DIM,
         context_len=TOTAL_CONTEXT_LEN,
         experts_dir=EXPERTS_DIR,
-        blocks_output_dir=BLOCKS_EXPERTS_DIR,
+        blocks_output_dir=BLOCKS_DIR,
     )
 
     print("\nTraining router...")
@@ -198,6 +200,7 @@ def run_training() -> None:
         dict_map=dict_map,
         router_W=router_W,
         router_b=router_b,
+        tokenizer_state=tokenizer.get_state(),
     )
     print(f"Total training time: {time.perf_counter() - t_total:.2f}s")
 
@@ -235,7 +238,7 @@ def build_model_from_checkpoints() -> None:
         hidden_dim=HIDDEN_DIM,
         context_len=TOTAL_CONTEXT_LEN,
         experts_dir=EXPERTS_DIR,
-        blocks_output_dir=BLOCKS_EXPERTS_DIR,
+        blocks_output_dir=BLOCKS_DIR,
     )
 
     print("\nTraining router...")
@@ -266,4 +269,5 @@ def build_model_from_checkpoints() -> None:
         dict_map=dict_map,
         router_W=router_W,
         router_b=router_b,
+        tokenizer_state=tokenizer.get_state(),
     )
